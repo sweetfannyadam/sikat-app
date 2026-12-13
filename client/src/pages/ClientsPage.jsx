@@ -1,6 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, X } from 'lucide-react';
+import {
+  Paper,
+  Table,
+  Badge,
+  Button,
+  TextInput,
+  SegmentedControl,
+  Modal,
+  Select,
+  MultiSelect,
+  Group,
+  Avatar,
+  Text,
+  Loader,
+} from '@mantine/core';
+import { Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/api';
 import { formatDate } from '../lib/format';
@@ -16,50 +31,54 @@ const PROD_OPTIONS = [
   'Payroll',
 ];
 
-const statusBadge = (status) => {
+const renderStatusBadge = (status) => {
   if (status === 'OVERDUE')
     return (
-      <span className='px-2 py-0.5 text-xs font-medium rounded-full bg-red-50 text-red-700 border border-red-200'>
+      <Badge color='red' variant='light' radius='sm'>
         Terlambat
-      </span>
+      </Badge>
     );
   if (status === 'TODAY')
     return (
-      <span className='px-2 py-0.5 text-xs font-medium rounded-full bg-amber-50 text-amber-700 border border-amber-200'>
+      <Badge color='yellow' variant='light' radius='sm'>
         Hari Ini
-      </span>
+      </Badge>
     );
   if (status === 'UPCOMING')
     return (
-      <span className='px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200'>
+      <Badge color='teal' variant='light' radius='sm'>
         Terjadwal
-      </span>
+      </Badge>
     );
   return (
-    <span className='px-2 py-0.5 text-xs font-medium rounded-full bg-slate-100 text-slate-600'>
-      Belum ada jadwal
-    </span>
+    <Badge color='gray' variant='light' radius='sm'>
+      Belum Ada Jadwal
+    </Badge>
   );
 };
 
 export default function ClientsPage() {
   const { user } = useAuth();
+  const isKacab = user?.role === 'KACAB';
+
   const [clients, setClients] = useState([]);
   const [users, setUsers] = useState([]);
   const [search, setSearch] = useState('');
   const [segment, setSegment] = useState('');
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const [form, setForm] = useState({
+  const initialForm = {
     name: '',
     segment: 'WHOLESALE',
     pic_name: '',
     pic_phone: '',
     address: '',
-    assigned_to: '',
+    assigned_to: user?.id || '',
     existing_products: [],
-  });
+  };
+  const [form, setForm] = useState(initialForm);
 
   const loadData = async () => {
     try {
@@ -67,12 +86,13 @@ export default function ClientsPage() {
       const params = new URLSearchParams();
       if (search) params.set('search', search);
       if (segment) params.set('segment', segment);
-      const [clRes, usRes] = await Promise.all([
-        apiFetch(`/clients?${params.toString()}`),
-        apiFetch('/users'),
-      ]);
+
+      const requests = [apiFetch(`/clients?${params.toString()}`)];
+      if (isKacab) requests.push(apiFetch('/users'));
+
+      const [clRes, usRes] = await Promise.all(requests);
       setClients(clRes.data || []);
-      setUsers(usRes.data || []);
+      if (usRes) setUsers(usRes.data || []);
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -84,332 +104,287 @@ export default function ClientsPage() {
     loadData();
   }, [segment]);
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    loadData();
-  };
-
-  const toggleProd = (p) => {
-    setForm((prev) => ({
-      ...prev,
-      existing_products: prev.existing_products.includes(p)
-        ? prev.existing_products.filter((x) => x !== p)
-        : [...prev.existing_products, p],
-    }));
+  const openCreateModal = () => {
+    setForm({ ...initialForm, assigned_to: user?.id || '' });
+    setOpened(true);
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
     try {
+      setSubmitting(true);
       await apiFetch('/clients', {
         method: 'POST',
         body: JSON.stringify({
           ...form,
-          assigned_to: form.assigned_to || user.id,
+          // Selain KACAB, otomatis kunci PIC ke diri sendiri
+          assigned_to: isKacab ? form.assigned_to || user.id : user.id,
         }),
       });
       toast.success('Nasabah berhasil ditambahkan.');
-      setShowModal(false);
-      setForm({
-        name: '',
-        segment: 'WHOLESALE',
-        pic_name: '',
-        pic_phone: '',
-        address: '',
-        assigned_to: '',
-        existing_products: [],
-      });
+      setOpened(false);
       loadData();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
+
+  const userOptions = [
+    { value: user.id, label: `${user.full_name} (Saya - KACAB)` },
+    ...users
+      .filter((u) => u.id !== user.id)
+      .map((u) => ({ value: u.id, label: `${u.full_name} (${u.role})` })),
+  ];
 
   return (
     <div className='space-y-5'>
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div>
-          <h1 className='text-xl font-semibold text-slate-900'>
+          <h1 className='text-xl font-bold text-slate-900 tracking-tight'>
             Nasabah & Prospek
           </h1>
           <p className='text-sm text-slate-500'>
-            Kelola daftar nasabah cabang dan pantau tenggat tindak lanjut.
+            Kelola portofolio nasabah cabang dan pantau tenggat tindak lanjut.
           </p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className='inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer'
-        >
-          <Plus className='w-4 h-4' />
+        <Button leftSection={<Plus size={16} />} onClick={openCreateModal}>
           Tambah Nasabah
-        </button>
+        </Button>
       </div>
 
-      {/* Filter Bar */}
-      <div className='flex flex-wrap items-center gap-3'>
+      {/* Filter Bar Modern */}
+      <Paper
+        withBorder
+        p='sm'
+        radius='md'
+        className='bg-white flex flex-wrap items-center justify-between gap-3'
+      >
         <form
-          onSubmit={handleSearch}
-          className='relative flex-1 min-w-[240px] max-w-sm'
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadData();
+          }}
+          className='flex-1 min-w-[240px] max-w-sm'
         >
-          <Search className='w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2' />
-          <input
-            type='text'
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+          <TextInput
             placeholder='Cari nama nasabah lalu tekan Enter...'
-            className='w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500'
+            leftSection={<Search size={15} className='text-slate-400' />}
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
           />
         </form>
 
-        <div className='flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1 text-xs font-medium'>
-          {[
-            ['', 'Semua'],
-            ['WHOLESALE', 'Wholesale'],
-            ['RETAIL', 'Retail'],
-          ].map(([val, lbl]) => (
-            <button
-              key={val}
-              type='button'
-              onClick={() => setSegment(val)}
-              className={`px-3 py-1.5 rounded-md cursor-pointer transition-colors ${
-                segment === val
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
-      </div>
+        <SegmentedControl
+          size='xs'
+          value={segment}
+          onChange={setSegment}
+          data={[
+            { label: 'Semua Segmen', value: '' },
+            { label: 'Wholesale', value: 'WHOLESALE' },
+            { label: 'Retail', value: 'RETAIL' },
+          ]}
+        />
+      </Paper>
 
-      {/* Tabel Nasabah */}
-      <div className='bg-white border border-slate-200 rounded-xl overflow-hidden'>
-        <table className='w-full text-left border-collapse'>
-          <thead>
-            <tr className='border-b border-slate-200 bg-slate-50/60 text-xs font-medium text-slate-500 uppercase'>
-              <th className='py-3 px-4'>Nasabah</th>
-              <th className='py-3 px-4'>Segmen</th>
-              <th className='py-3 px-4'>PIC Nasabah</th>
-              <th className='py-3 px-4'>Pegawai (RM)</th>
-              <th className='py-3 px-4'>Kontak Terakhir</th>
-              <th className='py-3 px-4'>Status Tindak Lanjut</th>
-            </tr>
-          </thead>
-          <tbody className='divide-y divide-slate-100 text-sm'>
+      {/* Tabel Mantine Bersih */}
+      <Paper withBorder radius='md' className='bg-white overflow-hidden'>
+        <Table verticalSpacing='sm' horizontalSpacing='md' highlightOnHover>
+          <Table.Thead className='bg-slate-50/80 text-xs uppercase text-slate-500'>
+            <Table.Tr>
+              <Table.Th>Nasabah</Table.Th>
+              <Table.Th>Segmen</Table.Th>
+              <Table.Th>Kontak PIC</Table.Th>
+              <Table.Th>PIC Cabang (RM)</Table.Th>
+              <Table.Th>Kontak Terakhir</Table.Th>
+              <Table.Th>Status Tenggat</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
             {loading ? (
-              <tr>
-                <td colSpan='6' className='py-8 text-center text-slate-400'>
-                  Memuat data nasabah...
-                </td>
-              </tr>
+              <Table.Tr>
+                <Table.Td colSpan={6} className='py-10 text-center'>
+                  <Loader size='sm' />
+                </Table.Td>
+              </Table.Tr>
             ) : clients.length === 0 ? (
-              <tr>
-                <td colSpan='6' className='py-8 text-center text-slate-400'>
-                  Belum ada data nasabah.
-                </td>
-              </tr>
+              <Table.Tr>
+                <Table.Td
+                  colSpan={6}
+                  className='py-10 text-center text-slate-400 text-sm'
+                >
+                  Belum ada data nasabah yang sesuai filter.
+                </Table.Td>
+              </Table.Tr>
             ) : (
               clients.map((c) => (
-                <tr
-                  key={c.id}
-                  className='hover:bg-slate-50/80 transition-colors'
-                >
-                  <td className='py-3 px-4'>
-                    <Link
-                      to={`/nasabah/${c.id}`}
-                      className='font-medium text-slate-900 hover:text-indigo-600'
-                    >
-                      {c.name}
-                    </Link>
-                    {c.address && (
-                      <p className='text-xs text-slate-500 truncate max-w-xs'>
-                        {c.address}
-                      </p>
-                    )}
-                  </td>
-                  <td className='py-3 px-4'>
-                    <span className='px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 text-slate-700'>
-                      {c.segment}
-                    </span>
-                  </td>
-                  <td className='py-3 px-4 text-slate-600'>
-                    <div>{c.pic_name || '-'}</div>
-                    {c.pic_phone && (
-                      <div className='text-xs text-slate-400'>
-                        {c.pic_phone}
+                <Table.Tr key={c.id}>
+                  <Table.Td>
+                    <Group gap='sm' wrap='nowrap'>
+                      <Avatar
+                        color='indigo'
+                        radius='md'
+                        name={c.name}
+                        size='sm'
+                      />
+                      <div>
+                        <Link
+                          to={`/nasabah/${c.id}`}
+                          className='font-semibold text-sm text-slate-900 hover:text-indigo-600 transition-colors'
+                        >
+                          {c.name}
+                        </Link>
+                        {c.address && (
+                          <Text size='xs' c='dimmed' lineClamp={1}>
+                            {c.address}
+                          </Text>
+                        )}
                       </div>
+                    </Group>
+                  </Table.Td>
+                  <Table.Td>
+                    <Badge
+                      variant='dot'
+                      color={c.segment === 'WHOLESALE' ? 'indigo' : 'cyan'}
+                      size='sm'
+                    >
+                      {c.segment}
+                    </Badge>
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size='sm' fw={500}>
+                      {c.pic_name || '-'}
+                    </Text>
+                    {c.pic_phone && (
+                      <Text size='xs' c='dimmed'>
+                        {c.pic_phone}
+                      </Text>
                     )}
-                  </td>
-                  <td className='py-3 px-4 text-slate-600'>
-                    {c.pic_user?.full_name || '-'}
-                  </td>
-                  <td className='py-3 px-4 text-slate-500'>
-                    {formatDate(c.last_contact_date)}
-                  </td>
-                  <td className='py-3 px-4'>
-                    {statusBadge(c.deadline_status)}
-                  </td>
-                </tr>
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size='sm' c='dimmed'>
+                      {c.pic_user?.full_name || '-'}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size='sm' c='dimmed'>
+                      {formatDate(c.last_contact_date)}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>{renderStatusBadge(c.deadline_status)}</Table.Td>
+                </Table.Tr>
               ))
             )}
-          </tbody>
-        </table>
-      </div>
+          </Table.Tbody>
+        </Table>
+      </Paper>
 
-      {/* Modal Tambah Nasabah */}
-      {showModal && (
-        <div className='fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4'>
-          <div className='bg-white border border-slate-200 rounded-xl w-full max-w-lg p-6 shadow-lg'>
-            <div className='flex items-center justify-between mb-4'>
-              <h2 className='text-base font-semibold text-slate-900'>
-                Tambah Nasabah / Prospek
-              </h2>
-              <button
-                onClick={() => setShowModal(false)}
-                className='text-slate-400 hover:text-slate-600 cursor-pointer'
-              >
-                <X className='w-5 h-5' />
-              </button>
+      {/* Modal Tambah Nasabah (Tidak hilang lagi saat pindah tab) */}
+      <Modal
+        opened={opened}
+        onClose={() => setOpened(false)}
+        title={
+          <span className='font-semibold text-slate-900'>
+            Tambah Nasabah / Prospek Baru
+          </span>
+        }
+        size='lg'
+        centered
+      >
+        <form onSubmit={handleCreate} className='space-y-3.5'>
+          <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
+            <div className='sm:col-span-2'>
+              <TextInput
+                label='Nama Perusahaan / Nasabah'
+                placeholder='PT Arunika Logistik Nusantara'
+                required
+                value={form.name}
+                onChange={(e) =>
+                  setForm({ ...form, name: e.currentTarget.value })
+                }
+              />
             </div>
-
-            <form onSubmit={handleCreate} className='space-y-4 text-sm'>
-              <div className='grid grid-cols-3 gap-3'>
-                <div className='col-span-2'>
-                  <label className='block font-medium text-slate-700 mb-1'>
-                    Nama Perusahaan / Nasabah *
-                  </label>
-                  <input
-                    required
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder='PT Arunika Logistik'
-                    className='w-full px-3 py-2 border border-slate-200 rounded-lg'
-                  />
-                </div>
-                <div>
-                  <label className='block font-medium text-slate-700 mb-1'>
-                    Segmen *
-                  </label>
-                  <select
-                    value={form.segment}
-                    onChange={(e) =>
-                      setForm({ ...form, segment: e.target.value })
-                    }
-                    className='w-full px-3 py-2 border border-slate-200 rounded-lg bg-white'
-                  >
-                    <option value='WHOLESALE'>Wholesale</option>
-                    <option value='RETAIL'>Retail</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className='grid grid-cols-2 gap-3'>
-                <div>
-                  <label className='block font-medium text-slate-700 mb-1'>
-                    Nama PIC
-                  </label>
-                  <input
-                    value={form.pic_name}
-                    onChange={(e) =>
-                      setForm({ ...form, pic_name: e.target.value })
-                    }
-                    placeholder='Ibu Rina (Finance)'
-                    className='w-full px-3 py-2 border border-slate-200 rounded-lg'
-                  />
-                </div>
-                <div>
-                  <label className='block font-medium text-slate-700 mb-1'>
-                    No. Telepon / WA
-                  </label>
-                  <input
-                    value={form.pic_phone}
-                    onChange={(e) =>
-                      setForm({ ...form, pic_phone: e.target.value })
-                    }
-                    placeholder='0812xxxx'
-                    className='w-full px-3 py-2 border border-slate-200 rounded-lg'
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className='block font-medium text-slate-700 mb-1'>
-                  Alamat
-                </label>
-                <input
-                  value={form.address}
-                  onChange={(e) =>
-                    setForm({ ...form, address: e.target.value })
-                  }
-                  placeholder='Gedung Wisma Alia, Gambir'
-                  className='w-full px-3 py-2 border border-slate-200 rounded-lg'
-                />
-              </div>
-
-              {['KACAB', 'BFTM'].includes(user?.role) && (
-                <div>
-                  <label className='block font-medium text-slate-700 mb-1'>
-                    Assign ke Pegawai
-                  </label>
-                  <select
-                    value={form.assigned_to}
-                    onChange={(e) =>
-                      setForm({ ...form, assigned_to: e.target.value })
-                    }
-                    className='w-full px-3 py-2 border border-slate-200 rounded-lg bg-white'
-                  >
-                    <option value=''>Diri sendiri ({user.full_name})</option>
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.full_name} ({u.role})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <label className='block font-medium text-slate-700 mb-1.5'>
-                  Produk yang Sudah Dimiliki
-                </label>
-                <div className='flex flex-wrap gap-1.5'>
-                  {PROD_OPTIONS.map((p) => (
-                    <button
-                      type='button'
-                      key={p}
-                      onClick={() => toggleProd(p)}
-                      className={`px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer ${
-                        form.existing_products.includes(p)
-                          ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-                          : 'bg-white border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className='flex justify-end gap-2 pt-2'>
-                <button
-                  type='button'
-                  onClick={() => setShowModal(false)}
-                  className='px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer'
-                >
-                  Batal
-                </button>
-                <button
-                  type='submit'
-                  className='px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg cursor-pointer'
-                >
-                  Simpan
-                </button>
-              </div>
-            </form>
+            <Select
+              label='Segmen'
+              required
+              value={form.segment}
+              onChange={(val) =>
+                setForm({ ...form, segment: val || 'WHOLESALE' })
+              }
+              data={[
+                { value: 'WHOLESALE', label: 'Wholesale' },
+                { value: 'RETAIL', label: 'Retail' },
+              ]}
+            />
           </div>
-        </div>
-      )}
+
+          <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+            <TextInput
+              label='Nama PIC Nasabah'
+              placeholder='Ibu Rina (Finance)'
+              value={form.pic_name}
+              onChange={(e) =>
+                setForm({ ...form, pic_name: e.currentTarget.value })
+              }
+            />
+            <TextInput
+              label='No. Telepon / WhatsApp'
+              placeholder='0812xxxxxxx'
+              value={form.pic_phone}
+              onChange={(e) =>
+                setForm({ ...form, pic_phone: e.currentTarget.value })
+              }
+            />
+          </div>
+
+          <TextInput
+            label='Alamat Lokasi'
+            placeholder='Gedung Wisma Alia, Gambir'
+            value={form.address}
+            onChange={(e) =>
+              setForm({ ...form, address: e.currentTarget.value })
+            }
+          />
+
+          {/* Hanya muncul jika yang login adalah KACAB */}
+          {isKacab && (
+            <Select
+              label='PIC Cabang (RM Penanggung Jawab)'
+              description='Sebagai Kacab, Anda dapat menunjuk pegawai yang mengelola nasabah ini.'
+              searchable
+              value={form.assigned_to}
+              onChange={(val) =>
+                setForm({ ...form, assigned_to: val || user.id })
+              }
+              data={userOptions}
+            />
+          )}
+
+          <MultiSelect
+            label='Produk Eksisting yang Sudah Dimiliki'
+            placeholder='Pilih produk jika sudah ada...'
+            data={PROD_OPTIONS}
+            value={form.existing_products}
+            onChange={(val) => setForm({ ...form, existing_products: val })}
+            searchable
+            clearable
+          />
+
+          <Group justify='flex-end' mt='md'>
+            <Button
+              variant='subtle'
+              color='gray'
+              onClick={() => setOpened(false)}
+            >
+              Batal
+            </Button>
+            <Button type='submit' loading={submitting}>
+              Simpan Nasabah
+            </Button>
+          </Group>
+        </form>
+      </Modal>
     </div>
   );
 }

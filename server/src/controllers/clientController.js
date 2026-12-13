@@ -143,7 +143,7 @@ export const updateClient = async (req, res) => {
     const updates = req.body;
 
     // Hanya KACAB atau BFTM yang boleh assign ulang ke pegawai lain
-    if (updates.assigned_to && !['KACAB', 'BFTM'].includes(req.user.role)) {
+    if (updates.assigned_to && req.user.role !== 'KACAB') {
       delete updates.assigned_to;
     }
 

@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mantine/core": "^9.9.1",
+    "@mantine/hooks": "^9.9.1",
     "@supabase/supabase-js": "^2.45.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
