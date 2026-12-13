@@ -1,0 +1,78 @@
+import { supabase } from '../config/supabase.js';
+
+export const getNextSteps = async (req, res) => {
+  try {
+    let query = supabase
+      .from('next_steps')
+      .select('*, client:clients(id, name, segment), user:users(id, full_name)')
+      .eq('status', 'OPEN')
+      .order('due_date', { ascending: true });
+
+    if (req.user.role === 'PEGAWAI') {
+      query = query.eq('user_id', req.user.id);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const today = new Date().toISOString().split('T')[0];
+    const grouped = {
+      OVERDUE: data.filter((s) => s.due_date < today),
+      TODAY: data.filter((s) => s.due_date === today),
+      UPCOMING: data.filter((s) => s.due_date > today),
+    };
+
+    res.json({ data: grouped });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const createNextStep = async (req, res) => {
+  try {
+    const { client_id, title, due_date } = req.body;
+    if (!client_id || !title || !due_date) {
+      return res
+        .status(400)
+        .json({
+          error: 'Nasabah, deskripsi, dan tanggal jatuh tempo wajib diisi.',
+        });
+    }
+
+    const { data, error } = await supabase
+      .from('next_steps')
+      .insert([
+        { client_id, user_id: req.user.id, title, due_date, status: 'OPEN' },
+      ])
+      .select()
+      .single();
+
+    if (error) throw error;
+    res.status(201).json({ data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const updateNextStep = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, due_date, title } = req.body;
+
+    const { data, error } = await supabase
+      .from('next_steps')
+      .update({
+        ...(status && { status }),
+        ...(due_date && { due_date }),
+        ...(title && { title }),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw error;
+    res.json({ data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
