@@ -44,10 +44,10 @@ const CHANNELS = [
 ];
 
 const OUTCOME_LABELS = {
-  CLOSING: { label: 'Closed Won', color: 'teal' },
+  CLOSING: { label: 'Closing', color: 'teal' },
   BERMINAT: { label: 'Hot Prospect', color: 'indigo' },
   FOLLOW_UP: { label: 'Follow-up', color: 'yellow' },
-  BELUM_BERMINAT: { label: 'Closed Lost / Drop', color: 'gray' },
+  BELUM_BERMINAT: { label: 'Drop', color: 'gray' },
 };
 
 const PRODUCT_CONFIG = [
@@ -277,7 +277,7 @@ export default function ClientDetailPage() {
 
     if (actForm.outcome === 'CLOSING' && validClosings.length === 0) {
       return toast.error(
-        'Isi minimal satu Volume (Rp) atau NOA produk yang Closed Won.',
+        'Isi minimal satu Volume (Rp) atau NOA produk yang Closing.',
       );
     }
 
@@ -658,7 +658,7 @@ export default function ClientDetailPage() {
               </div>
               <div className='bg-slate-50 border border-slate-100 rounded-lg p-3'>
                 <Text size='xs' c='dimmed'>
-                  Closed Won
+                  Closing
                 </Text>
                 <p className='text-2xl font-bold text-teal-600 mt-0.5'>
                   {client.summary?.total_closings || 0}
@@ -823,10 +823,10 @@ export default function ClientDetailPage() {
                 setActForm({ ...actForm, outcome: val || 'BERMINAT' })
               }
               data={[
-                { value: 'CLOSING', label: 'Closed Won (Closing)' },
+                { value: 'CLOSING', label: 'Closing (Closing)' },
                 { value: 'BERMINAT', label: 'Hot Prospect (Berminat)' },
                 { value: 'FOLLOW_UP', label: 'In Progress (Follow-up)' },
-                { value: 'BELUM_BERMINAT', label: 'Closed Lost / Drop' },
+                { value: 'BELUM_BERMINAT', label: 'Drop' },
               ]}
             />
           </div>
