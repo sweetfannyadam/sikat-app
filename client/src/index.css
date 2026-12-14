@@ -13,3 +13,22 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+.client-table-row {
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.client-table-row:hover {
+  background-color: #f8fafc;
+}
+
+.client-table-row:hover .client-table-name {
+  color: #4f46e5;
+}
+
+.client-table-row:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: -2px;
+}
+

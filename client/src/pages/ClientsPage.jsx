@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Paper,
   Table,
@@ -59,6 +59,7 @@ const renderStatusBadge = (status) => {
 
 export default function ClientsPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const isKacab = user?.role === 'KACAB';
 
   const [clients, setClients] = useState([]);
@@ -219,7 +220,21 @@ export default function ClientsPage() {
               </Table.Tr>
             ) : (
               clients.map((c) => (
-                <Table.Tr key={c.id}>
+                <Table.Tr
+                  key={c.id}
+                  className='client-table-row'
+                  onClick={() => navigate(`/nasabah/${c.id}`)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === 'Enter' &&
+                      event.target === event.currentTarget
+                    ) {
+                      navigate(`/nasabah/${c.id}`);
+                    }
+                  }}
+                  tabIndex={0}
+                  aria-label={`Buka detail nasabah ${c.name}`}
+                >
                   <Table.Td>
                     <Group gap='sm' wrap='nowrap'>
                       <Avatar
@@ -231,7 +246,8 @@ export default function ClientsPage() {
                       <div>
                         <Link
                           to={`/nasabah/${c.id}`}
-                          className='font-semibold text-sm text-slate-900 hover:text-indigo-600 transition-colors'
+                          onClick={(event) => event.stopPropagation()}
+                          className='client-table-name font-semibold text-sm text-slate-900 transition-colors'
                         >
                           {c.name}
                         </Link>
