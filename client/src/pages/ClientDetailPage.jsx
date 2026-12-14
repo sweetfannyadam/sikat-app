@@ -61,6 +61,19 @@ const PRODUCT_CONFIG = [
   { code: 'PAYROLL', label: 'Payroll (NOA)', value_type: 'UNIT' },
 ];
 
+const toWhatsAppNumber = (phone) => {
+  let digits = String(phone || '')
+    .replace(/\D/g, '')
+    .replace(/^00/, '');
+  if (!digits) return null;
+
+  const localNumber = digits.startsWith('62')
+    ? digits.slice(2).replace(/^0/, '')
+    : digits.replace(/^0/, '');
+
+  return localNumber ? `62${localNumber}` : null;
+};
+
 export default function ClientDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -415,6 +428,7 @@ export default function ClientDetailPage() {
       </Button>
     </Group>
   );
+  const whatsappNumber = toWhatsAppNumber(client.pic_phone);
 
   return (
     <div className='space-y-5'>
@@ -502,7 +516,18 @@ export default function ClientDetailPage() {
                 {client.pic_phone && (
                   <span className='inline-flex items-center gap-1.5'>
                     <Phone size={14} className='text-slate-400' />{' '}
-                    {client.pic_phone}
+                    {whatsappNumber ? (
+                      <a
+                        href={`https://wa.me/${whatsappNumber}`}
+                        target='_blank'
+                        rel='noopener noreferrer'
+                        className='text-slate-600 transition-colors hover:text-green-600 hover:underline'
+                      >
+                        {client.pic_phone}
+                      </a>
+                    ) : (
+                      client.pic_phone
+                    )}
                   </span>
                 )}
                 {client.address && (
