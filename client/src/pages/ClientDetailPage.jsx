@@ -8,6 +8,7 @@ import {
   Avatar,
   Text,
   Modal,
+  MultiSelect,
   Select,
   Textarea,
   NumberInput,
@@ -81,7 +82,8 @@ export default function ClientDetailPage() {
 
   // Edit Assigned RM
   const [editingPic, setEditingPic] = useState(false);
-  const [selectedPic, setSelectedPic] = useState('');
+  const [editingPicBelow, setEditingPicBelow] = useState(false);
+  const [selectedPic, setSelectedPic] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
   const defaultActForm = {
@@ -102,7 +104,10 @@ export default function ClientDetailPage() {
 
       const [clRes, usRes] = await Promise.all(reqs);
       setClient(clRes.data);
-      setSelectedPic(clRes.data?.assigned_to || '');
+      setSelectedPic(
+        clRes.data?.assigned_users?.map((assignedUser) => assignedUser.id) ||
+          (clRes.data?.assigned_to ? [clRes.data.assigned_to] : []),
+      );
       if (usRes) setUsers(usRes.data || []);
     } catch (err) {
       toast.error(err.message);
@@ -177,14 +182,20 @@ export default function ClientDetailPage() {
     try {
       await apiFetch(`/clients/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ assigned_to: selectedPic }),
+        body: JSON.stringify({ assigned_user_ids: selectedPic }),
       });
-      toast.success('Assigned RM diperbarui.');
+      toast.success('PIC nasabah diperbarui.');
       setEditingPic(false);
+      setEditingPicBelow(false);
       loadDetail();
     } catch (err) {
       toast.error(err.message);
     }
+  };
+
+  const openPicEditor = () => {
+    setEditingPicBelow(selectedPic.length > 0);
+    setEditingPic(true);
   };
 
   const handleSkipStep = async (stepId) => {
@@ -365,6 +376,46 @@ export default function ClientDetailPage() {
     return <MapPin size={14} />;
   };
 
+  const picEditorWidth = Math.min(220 + selectedPic.length * 56, 400);
+  const picEditor = (
+    <Group className='shrink-0' gap='xs' wrap='nowrap'>
+      <MultiSelect
+        size='xs'
+        style={{
+          width: picEditorWidth,
+          maxWidth: '100%',
+          flexShrink: 0,
+        }}
+        styles={{
+          pill: { flexShrink: 0 },
+          pillsList: { flexWrap: 'nowrap', overflowX: 'auto' },
+        }}
+        classNames={{ pillsList: 'client-assignee-pills-list' }}
+        aria-label='Pilih PIC cabang'
+        placeholder={selectedPic.length === 0 ? 'Belum ditentukan' : ''}
+        clearable
+        searchable={true}
+        value={selectedPic}
+        onChange={setSelectedPic}
+        data={users.map((u) => ({
+          value: u.id,
+          label: `${u.full_name} (${u.role})`,
+        }))}
+      />
+      <Button size='compact-xs' onClick={handleUpdatePic}>
+        Save
+      </Button>
+      <Button
+        size='compact-xs'
+        variant='subtle'
+        color='gray'
+        onClick={() => setEditingPic(false)}
+      >
+        Cancel
+      </Button>
+    </Group>
+  );
+
   return (
     <div className='space-y-5'>
       {/* Top Bar: Back Button + Breadcrumb */}
@@ -409,46 +460,35 @@ export default function ClientDetailPage() {
               </Group>
 
               {/* Assigned RM + Edit Khusus KACAB */}
-              <div className='flex flex-wrap items-center gap-2 mt-1'>
-                <Text size='sm' c='dimmed'>
-                  Assigned RM:{' '}
-                  <span className='font-medium text-slate-800'>
-                    {client.pic_user?.full_name || '-'}
-                  </span>
-                </Text>
-                {isKacab && !editingPic && (
-                  <Button
-                    variant='subtle'
-                    size='compact-xs'
-                    leftSection={<Pencil size={12} />}
-                    onClick={() => setEditingPic(true)}
-                  >
-                    Reassign
-                  </Button>
-                )}
-                {isKacab && editingPic && (
-                  <Group gap='xs'>
-                    <Select
-                      size='xs'
-                      value={selectedPic}
-                      onChange={(val) => setSelectedPic(val || '')}
-                      data={users.map((u) => ({
-                        value: u.id,
-                        label: `${u.full_name} (${u.role})`,
-                      }))}
-                    />
-                    <Button size='compact-xs' onClick={handleUpdatePic}>
-                      Save
-                    </Button>
+              <div className='mt-1'>
+                <div className='client-assignee-scroll flex flex-nowrap items-center gap-2 min-h-9 overflow-x-auto'>
+                  <Text className='shrink-0' size='sm' c='dimmed'>
+                    Assigned RM:{' '}
+                    <span className='font-medium text-slate-800'>
+                      {client.assigned_users?.length
+                        ? client.assigned_users
+                            .map((assignedUser) => assignedUser.full_name)
+                            .join(', ')
+                        : client.pic_user?.full_name || '-'}
+                    </span>
+                  </Text>
+                  {isKacab && !editingPic && (
                     <Button
-                      size='compact-xs'
+                      className='shrink-0'
                       variant='subtle'
-                      color='gray'
-                      onClick={() => setEditingPic(false)}
+                      size='compact-xs'
+                      leftSection={<Pencil size={12} />}
+                      onClick={openPicEditor}
                     >
-                      Cancel
+                      Reassign
                     </Button>
-                  </Group>
+                  )}
+                  {isKacab && editingPic && !editingPicBelow && picEditor}
+                </div>
+                {isKacab && editingPic && editingPicBelow && (
+                  <div className='client-assignee-scroll mt-1 min-h-9 flex items-center overflow-x-auto'>
+                    {picEditor}
+                  </div>
                 )}
               </div>
 

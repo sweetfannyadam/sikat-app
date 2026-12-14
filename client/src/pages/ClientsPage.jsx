@@ -8,8 +8,8 @@ import {
   TextInput,
   SegmentedControl,
   Modal,
-  Select,
   MultiSelect,
+  Select,
   Group,
   Avatar,
   Text,
@@ -76,7 +76,7 @@ export default function ClientsPage() {
     pic_name: '',
     pic_phone: '',
     address: '',
-    assigned_to: user?.id || '',
+    assigned_user_ids: user?.id ? [user.id] : [],
     existing_products: [],
   };
   const [form, setForm] = useState(initialForm);
@@ -106,7 +106,10 @@ export default function ClientsPage() {
   }, [segment]);
 
   const openCreateModal = () => {
-    setForm({ ...initialForm, assigned_to: user?.id || '' });
+    setForm({
+      ...initialForm,
+      assigned_user_ids: user?.id ? [user.id] : [],
+    });
     setOpened(true);
   };
 
@@ -119,7 +122,9 @@ export default function ClientsPage() {
         body: JSON.stringify({
           ...form,
           // Selain KACAB, otomatis kunci PIC ke diri sendiri
-          assigned_to: isKacab ? form.assigned_to || user.id : user.id,
+          assigned_user_ids: isKacab
+            ? form.assigned_user_ids
+            : [user.id],
         }),
       });
       toast.success('Nasabah berhasil ditambahkan.');
@@ -280,7 +285,11 @@ export default function ClientsPage() {
                   </Table.Td>
                   <Table.Td>
                     <Text size='sm' c='dimmed'>
-                      {c.pic_user?.full_name || '-'}
+                      {c.assigned_users?.length
+                        ? c.assigned_users
+                            .map((assignedUser) => assignedUser.full_name)
+                            .join(', ')
+                        : c.pic_user?.full_name || '-'}
                     </Text>
                   </Table.Td>
                   <Table.Td>
@@ -365,13 +374,14 @@ export default function ClientsPage() {
 
           {/* Hanya muncul jika yang login adalah KACAB */}
           {isKacab && (
-            <Select
+            <MultiSelect
               label='PIC Cabang (RM Penanggung Jawab)'
-              description='Sebagai Kacab, Anda dapat menunjuk pegawai yang mengelola nasabah ini.'
+              description='Pilih beberapa pegawai, atau kosongkan jika PIC belum ditentukan.'
               searchable
-              value={form.assigned_to}
+              clearable
+              value={form.assigned_user_ids}
               onChange={(val) =>
-                setForm({ ...form, assigned_to: val || user.id })
+                setForm({ ...form, assigned_user_ids: val })
               }
               data={userOptions}
             />

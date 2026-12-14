@@ -1,5 +1,40 @@
 import { supabase } from '../config/supabase.js';
 
+const normalizeAssigneeIds = (ids) => {
+  if (!Array.isArray(ids)) return null;
+  if (
+    ids.some(
+      (id) =>
+        typeof id !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          id,
+        ),
+    )
+  ) {
+    return null;
+  }
+  return [...new Set(ids)];
+};
+
+const validateAssigneeIds = async (ids) => {
+  const { data, error } = await supabase
+    .from('users')
+    .select('id')
+    .in('id', ids);
+  if (error) throw error;
+  return data.length === ids.length;
+};
+
+const withAssignedUsers = (client) => {
+  const { client_assignments = [], ...clientData } = client;
+  return {
+    ...clientData,
+    assigned_users: client_assignments
+      .map((assignment) => assignment.user)
+      .filter(Boolean),
+  };
+};
+
 export const getClients = async (req, res) => {
   try {
     const { search, segment } = req.query;
@@ -9,6 +44,7 @@ export const getClients = async (req, res) => {
         `
         *,
         pic_user:users!clients_assigned_to_fkey(id, full_name, role),
+        client_assignments(user:users!client_assignments_user_id_fkey(id, full_name, role)),
         next_steps(id, title, due_date, status),
         activities(activity_date)
       `,
@@ -37,7 +73,7 @@ export const getClients = async (req, res) => {
       );
 
       return {
-        ...c,
+        ...withAssignedUsers(c),
         deadline_status: hasOverdue
           ? 'OVERDUE'
           : hasToday
@@ -65,12 +101,33 @@ export const createClient = async (req, res) => {
       pic_phone,
       address,
       assigned_to,
+      assigned_user_ids,
       existing_products,
     } = req.body;
     if (!name || !segment) {
       return res
         .status(400)
         .json({ error: 'Nama nasabah dan segmen wajib diisi.' });
+    }
+
+    const requestedIds =
+      req.user.role === 'KACAB'
+        ? normalizeAssigneeIds(
+            assigned_user_ids ?? (assigned_to ? [assigned_to] : []),
+          )
+        : [req.user.id];
+    if (!requestedIds) {
+      return res
+        .status(400)
+        .json({ error: 'Daftar PIC nasabah tidak valid.' });
+    }
+
+    const validAssignees =
+      requestedIds.length === 0 || (await validateAssigneeIds(requestedIds));
+    if (!validAssignees) {
+      return res
+        .status(400)
+        .json({ error: 'Satu atau lebih PIC nasabah tidak ditemukan.' });
     }
 
     const { data, error } = await supabase
@@ -82,7 +139,7 @@ export const createClient = async (req, res) => {
           pic_name,
           pic_phone,
           address,
-          assigned_to: assigned_to || req.user.id,
+          assigned_to: requestedIds[0] || null,
           existing_products: existing_products || [],
         },
       ])
@@ -90,6 +147,24 @@ export const createClient = async (req, res) => {
       .single();
 
     if (error) throw error;
+
+    const { error: assignmentError } = await supabase.rpc(
+      'set_client_assignees',
+      { p_client_id: data.id, p_user_ids: requestedIds },
+    );
+    if (assignmentError) {
+      const { error: cleanupError } = await supabase
+        .from('clients')
+        .delete()
+        .eq('id', data.id);
+      if (cleanupError) {
+        throw new Error(
+          `${assignmentError.message}; failed to remove incomplete client: ${cleanupError.message}`,
+        );
+      }
+      throw assignmentError;
+    }
+
     res.status(201).json({ data });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -105,6 +180,7 @@ export const getClientById = async (req, res) => {
         `
         *,
         pic_user:users!clients_assigned_to_fkey(id, full_name, role),
+        client_assignments(user:users!client_assignments_user_id_fkey(id, full_name, role)),
         next_steps(*, user:users(id, full_name))
       `,
       )
@@ -127,7 +203,7 @@ export const getClientById = async (req, res) => {
 
     res.json({
       data: {
-        ...client,
+        ...withAssignedUsers(client),
         activities: activities || [],
         summary: {
           total_activities: activities?.length || 0,
@@ -145,19 +221,67 @@ export const updateClient = async (req, res) => {
   try {
     const { id } = req.params;
     const updates = { ...req.body };
+    const hasAssigneeUpdate =
+      Object.hasOwn(updates, 'assigned_user_ids') ||
+      Object.hasOwn(updates, 'assigned_to');
+    let assigneeIds;
 
-    if (updates.assigned_to && req.user.role !== 'KACAB') {
+    if (hasAssigneeUpdate) {
+      if (req.user.role !== 'KACAB') {
+        return res
+          .status(403)
+          .json({ error: 'Hanya KACAB yang dapat mengubah PIC nasabah.' });
+      }
+
+      assigneeIds = normalizeAssigneeIds(
+        updates.assigned_user_ids ?? [updates.assigned_to],
+      );
+      delete updates.assigned_user_ids;
       delete updates.assigned_to;
+
+      if (!assigneeIds) {
+        return res
+          .status(400)
+          .json({ error: 'Daftar PIC nasabah tidak valid.' });
+      }
+
+      const validAssignees =
+        assigneeIds.length === 0 || (await validateAssigneeIds(assigneeIds));
+      if (!validAssignees) {
+        return res
+          .status(400)
+          .json({ error: 'Satu atau lebih PIC nasabah tidak ditemukan.' });
+      }
     }
 
-    const { data, error } = await supabase
-      .from('clients')
-      .update(updates)
-      .eq('id', id)
-      .select()
-      .single();
+    let data;
+    if (Object.keys(updates).length > 0) {
+      const { data: updatedClient, error } = await supabase
+        .from('clients')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      data = updatedClient;
+    } else {
+      const { data: currentClient, error } = await supabase
+        .from('clients')
+        .select()
+        .eq('id', id)
+        .single();
+      if (error) throw error;
+      data = currentClient;
+    }
 
-    if (error) throw error;
+    if (hasAssigneeUpdate) {
+      const { error } = await supabase.rpc('set_client_assignees', {
+        p_client_id: id,
+        p_user_ids: assigneeIds,
+      });
+      if (error) throw error;
+    }
+
     res.json({ data });
   } catch (err) {
     res.status(500).json({ error: err.message });

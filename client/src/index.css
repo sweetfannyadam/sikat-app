@@ -32,3 +32,14 @@ body {
   outline-offset: -2px;
 }
 
+.client-assignee-scroll,
+.client-assignee-pills-list {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.client-assignee-scroll::-webkit-scrollbar,
+.client-assignee-pills-list::-webkit-scrollbar {
+  display: none;
+}
+
