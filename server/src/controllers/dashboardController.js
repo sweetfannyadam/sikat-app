@@ -7,8 +7,10 @@ export const getDashboardSummary = async (req, res) => {
     const month =
       req.query.month ||
       `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    coconst[(yr, mo)] = month.split('-').map(Number);
+    const lastDay = new Date(yr, mo, 0).getDate(); // Otomatis 28/29/30/31
     const startDate = `${month}-01`;
-    const endDate = `${month}-31`;
+    const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
 
     const filterUserId =
       req.user.role === 'PEGAWAI' ? req.user.id : req.query.userId || null;

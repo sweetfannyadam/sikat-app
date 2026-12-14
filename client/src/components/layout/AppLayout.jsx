@@ -1,25 +1,45 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
   CalendarClock,
   Settings,
   LogOut,
+  CornerDownRight,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-
-const navItems = [
-  { to: '/', label: 'Dasbor', icon: LayoutDashboard },
-  { to: '/nasabah', label: 'Nasabah', icon: Users },
-  { to: '/tindak-lanjut', label: 'Tindak Lanjut', icon: CalendarClock },
-];
+import { apiFetch } from '../../lib/api';
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
+  const location = useLocation();
+  const [activeClientName, setActiveClientName] = useState('');
+
+  // Deteksi apakah sedang berada di /nasabah/:id
+  const clientMatch = location.pathname.match(/^\/nasabah\/([^/]+)$/);
+  const activeClientId = clientMatch ? clientMatch[1] : null;
+
+  useEffect(() => {
+    if (!activeClientId) {
+      setActiveClientName('');
+      return;
+    }
+    apiFetch(`/clients/${activeClientId}`)
+      .then((res) => setActiveClientName(res.data?.name || 'Detail Nasabah'))
+      .catch(() => setActiveClientName('Detail Nasabah'));
+  }, [activeClientId]);
+
+  const linkClass = (isActive) =>
+    `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+      isActive
+        ? 'bg-indigo-50 text-indigo-700'
+        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+    }`;
 
   return (
     <div className='min-h-screen flex bg-slate-50/50'>
-      <aside className='w-60 bg-white border-r border-slate-200 flex flex-col justify-between p-4'>
+      <aside className='w-64 bg-white border-r border-slate-200 flex flex-col justify-between p-4 shrink-0'>
         <div>
           <div className='flex items-center gap-2.5 px-2 py-2 mb-6'>
             <div className='w-8 h-8 rounded-lg bg-indigo-600 text-white font-bold flex items-center justify-center text-sm'>
@@ -36,37 +56,53 @@ export default function AppLayout() {
           </div>
 
           <nav className='space-y-1'>
-            {navItems.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              to='/'
+              end
+              className={({ isActive }) => linkClass(isActive)}
+            >
+              <LayoutDashboard className='w-4 h-4' />
+              Dashboard
+            </NavLink>
+
+            {/* Menu Nasabah + Sub-Tree Dinamis */}
+            <div>
               <NavLink
-                key={to}
-                to={to}
-                end={to === '/'}
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-indigo-50 text-indigo-700'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`
-                }
+                to='/nasabah'
+                end
+                className={({ isActive }) => linkClass(isActive)}
               >
-                <Icon className='w-4 h-4' />
-                {label}
+                <Users className='w-4 h-4' />
+                Clients & Pipeline
               </NavLink>
-            ))}
+
+              {activeClientId && (
+                <div className='ml-4 pl-3 mt-1 border-l-2 border-indigo-200'>
+                  <div className='flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-indigo-50/70 text-indigo-700 text-xs font-medium'>
+                    <CornerDownRight className='w-3.5 h-3.5 shrink-0' />
+                    <span className='truncate'>
+                      {activeClientName || 'Memuat...'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <NavLink
+              to='/tindak-lanjut'
+              className={({ isActive }) => linkClass(isActive)}
+            >
+              <CalendarClock className='w-4 h-4' />
+              Action Items
+            </NavLink>
 
             {['KACAB', 'BFTM'].includes(user?.role) && (
               <NavLink
                 to='/pengaturan'
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-indigo-50 text-indigo-700'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`
-                }
+                className={({ isActive }) => linkClass(isActive)}
               >
                 <Settings className='w-4 h-4' />
-                Pengaturan
+                Branch Settings
               </NavLink>
             )}
           </nav>
@@ -84,7 +120,7 @@ export default function AppLayout() {
             className='w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer'
           >
             <LogOut className='w-4 h-4' />
-            Keluar
+            Sign Out
           </button>
         </div>
       </aside>

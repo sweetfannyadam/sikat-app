@@ -16,8 +16,12 @@ export const getClients = async (req, res) => {
       .order('created_at', { ascending: false });
 
     if (segment) query = query.eq('segment', segment);
-    if (search) query = query.ilike('name', `%${search}%`);
-
+    if (search) {
+      const s = search.trim();
+      query = query.or(
+        `name.ilike.%${s}%,pic_name.ilike.%${s}%,address.ilike.%${s}%`,
+      );
+    }
     const { data, error } = await query;
     if (error) throw error;
 
@@ -140,9 +144,8 @@ export const getClientById = async (req, res) => {
 export const updateClient = async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = req.body;
+    const updates = { ...req.body };
 
-    // Hanya KACAB atau BFTM yang boleh assign ulang ke pegawai lain
     if (updates.assigned_to && req.user.role !== 'KACAB') {
       delete updates.assigned_to;
     }

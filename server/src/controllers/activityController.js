@@ -10,17 +10,18 @@ export const createActivity = async (req, res) => {
       activity_date,
       closings = [],
       next_step,
+      completed_next_step_id,
     } = req.body;
 
     if (!client_id || !channel || !outcome) {
       return res
         .status(400)
-        .json({ error: 'Nasabah, kanal kontak, dan hasil wajib diisi.' });
+        .json({ error: 'Nasabah, jenis kontak, dan hasil wajib diisi.' });
     }
 
     const dateStr = activity_date || new Date().toISOString().split('T')[0];
 
-    // 1. Simpan aktivitas utama
+    // 1. Simpan aktivitas utama (Call Report)
     const { data: activity, error: actErr } = await supabase
       .from('activities')
       .insert([
@@ -38,7 +39,7 @@ export const createActivity = async (req, res) => {
 
     if (actErr) throw actErr;
 
-    // 2. Simpan array closings jika outcome === CLOSING
+    // 2. Simpan rincian produk closing jika outcome === CLOSING
     if (outcome === 'CLOSING' && closings.length > 0) {
       const closingRows = closings.map((c) => ({
         activity_id: activity.id,
@@ -55,7 +56,15 @@ export const createActivity = async (req, res) => {
       if (clErr) throw clErr;
     }
 
-    // 3. Simpan next_step otomatis jika diisi
+    // 3. Jika aktivitas ini berasal dari tombol "Selesai & Catat Hasil" pada Next Step, tandai DONE
+    if (completed_next_step_id) {
+      await supabase
+        .from('next_steps')
+        .update({ status: 'DONE' })
+        .eq('id', completed_next_step_id);
+    }
+
+    // 4. Simpan jadwal Next Step berikutnya jika diisi
     if (next_step && next_step.title && next_step.due_date) {
       const { error: nsErr } = await supabase.from('next_steps').insert([
         {
@@ -71,6 +80,62 @@ export const createActivity = async (req, res) => {
     }
 
     res.status(201).json({ data: activity });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const updateActivity = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { channel, outcome, notes, closings = [] } = req.body;
+
+    // Cek kepemilikan aktivitas
+    const { data: existing, error: findErr } = await supabase
+      .from('activities')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (findErr || !existing) {
+      return res.status(404).json({ error: 'Data aktivitas tidak ditemukan.' });
+    }
+    if (req.user.role !== 'KACAB' && existing.user_id !== req.user.id) {
+      return res
+        .status(403)
+        .json({ error: 'Anda hanya dapat mengedit aktivitas milik sendiri.' });
+    }
+
+    // 1. Update data aktivitas
+    const { data: updated, error: updErr } = await supabase
+      .from('activities')
+      .update({ channel, outcome, notes })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (updErr) throw updErr;
+
+    // 2. Sinkronkan ulang data closings (hapus yang lama, masukkan revisi terbaru)
+    await supabase.from('closings').delete().eq('activity_id', id);
+
+    if (outcome === 'CLOSING' && closings.length > 0) {
+      const closingRows = closings.map((c) => ({
+        activity_id: id,
+        client_id: existing.client_id,
+        user_id: existing.user_id,
+        product_type: c.product_type,
+        value_type: c.value_type,
+        amount: Number(c.amount),
+        closing_date: existing.activity_date,
+      }));
+      const { error: clErr } = await supabase
+        .from('closings')
+        .insert(closingRows);
+      if (clErr) throw clErr;
+    }
+
+    res.json({ data: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
