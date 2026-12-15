@@ -5,17 +5,15 @@ import {
   Badge,
   Group,
   Text,
-  Progress,
-  Select,
   TextInput,
   SimpleGrid,
+  SegmentedControl,
   Loader,
   Button,
   Alert,
 } from '@mantine/core';
 import {
   AlertCircle,
-  Users,
   ArrowRight,
   Settings,
 } from 'lucide-react';
@@ -23,38 +21,48 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
-const NOA_METRICS = [
-  { code: 'MBANKING_UNIT', label: 'Akuisisi m-Banking' },
-  { code: 'KOPRA_UNIT', label: 'Akuisisi Kopra' },
-  { code: 'QRIS_UNIT', label: 'Merchant QRIS / EDC' },
-  { code: 'PAYROLL_UNIT', label: 'Akuisisi Payroll' },
-];
+const createDemoDailyValues = (base) =>
+  Array.from({ length: 31 }, (_, index) =>
+    Math.max(
+      0,
+      Math.round(
+        base +
+          Math.sin((index + base) * 0.7) * 3 +
+          (index % 6 === 0 ? 2 : 0),
+      ),
+    ),
+  );
 
 const REALIZATION_CHART_SERIES = [
   {
     label: 'GMM',
     color: '#6366f1',
-    values: [12, 14, 13, 16, 18, 17, 20, 19, 22, 24, 23, 26],
+    dailyValues: createDemoDailyValues(7),
+    monthlyValues: [12, 14, 13, 16, 18, 17, 20, 19, 22, 24, 23, 26],
   },
   {
     label: 'LVM',
     color: '#06b6d4',
-    values: [7, 8, 7, 9, 10, 12, 11, 13, 12, 14, 16, 15],
+    dailyValues: createDemoDailyValues(5),
+    monthlyValues: [7, 8, 7, 9, 10, 12, 11, 13, 12, 14, 16, 15],
   },
   {
     label: 'EDC',
     color: '#22c55e',
-    values: [3, 5, 4, 6, 7, 8, 7, 9, 10, 11, 10, 12],
+    dailyValues: createDemoDailyValues(3),
+    monthlyValues: [3, 5, 4, 6, 7, 8, 7, 9, 10, 11, 10, 12],
   },
   {
     label: 'Emas',
     color: '#f59e0b',
-    values: [4, 3, 6, 5, 7, 8, 9, 8, 10, 12, 13, 15],
+    dailyValues: createDemoDailyValues(4),
+    monthlyValues: [4, 3, 6, 5, 7, 8, 9, 8, 10, 12, 13, 15],
   },
   {
     label: 'Kopra',
     color: '#ec4899',
-    values: [8, 9, 11, 10, 12, 14, 13, 16, 18, 17, 19, 21],
+    dailyValues: createDemoDailyValues(6),
+    monthlyValues: [8, 9, 11, 10, 12, 14, 13, 16, 18, 17, 19, 21],
   },
 ];
 
@@ -73,35 +81,51 @@ const MONTH_LABELS = [
   'Des',
 ];
 
-const calcPct = (real, target) => {
-  if (!target || target <= 0) return 0;
-  return Math.min(100, Math.round((real / target) * 100));
-};
-
-function RealizationLineChart({ series }) {
+function RealizationLineChart({ series, mode, daysCount, dataDaysCount }) {
   const width = 640;
   const height = 320;
   const margin = { top: 24, right: 16, bottom: 82, left: 44 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
   const chartBottom = margin.top + chartHeight;
+  const labels =
+    mode === 'daily'
+      ? Array.from({ length: daysCount }, (_, index) => String(index + 1))
+      : MONTH_LABELS;
+  const valuesFor = (item) =>
+    mode === 'daily'
+      ? item.dailyValues.slice(0, dataDaysCount)
+      : item.monthlyValues;
+  const horizontalPadding = 12;
   const maxValue = Math.max(
     4,
-    Math.ceil(Math.max(...series.flatMap((item) => item.values)) / 4) * 4,
+    Math.ceil(
+      Math.max(
+        ...series.flatMap((item) => valuesFor(item)),
+      ) / 4,
+    ) * 4,
   );
   const xFor = (index) =>
-    margin.left + (chartWidth * index) / (MONTH_LABELS.length - 1);
+    margin.left +
+    horizontalPadding +
+    ((chartWidth - horizontalPadding * 2) * index) /
+      Math.max(labels.length - 1, 1);
   const yFor = (value) => chartBottom - (value / maxValue) * chartHeight;
   const ticks = [0, 0.25, 0.5, 0.75, 1];
 
   return (
     <svg
-      className='w-full'
+      className='block w-full max-w-full'
       viewBox={`0 0 ${width} ${height}`}
       role='img'
-      aria-label='Contoh tren realisasi bulanan untuk GMM, LVM, EDC, Emas, dan Kopra'
+      aria-label={`Contoh tren realisasi ${
+        mode === 'daily' ? 'harian' : 'bulanan'
+      } untuk GMM, LVM, EDC, Emas, dan Kopra`}
     >
-      <title>Contoh tren realisasi bulanan per produk</title>
+      <title>
+        Contoh tren realisasi {mode === 'daily' ? 'harian' : 'bulanan'} per
+        produk
+      </title>
       {ticks.map((tick) => {
         const y = chartBottom - tick * chartHeight;
         return (
@@ -134,7 +158,8 @@ function RealizationLineChart({ series }) {
         stroke='#94a3b8'
       />
       {series.map((item, seriesIndex) => {
-        const points = item.values
+        const values = valuesFor(item);
+        const points = values
           .map((value, index) => `${xFor(index)},${yFor(value)}`)
           .join(' ');
         return (
@@ -147,7 +172,7 @@ function RealizationLineChart({ series }) {
               strokeLinecap='round'
               strokeLinejoin='round'
             />
-            {item.values.map((value, index) => {
+            {values.map((value, index) => {
               const x = xFor(index);
               const y = yFor(value);
               const labelOffset = seriesIndex % 2 === 0 ? -8 : 12;
@@ -157,7 +182,7 @@ function RealizationLineChart({ series }) {
               );
 
               return (
-                <g key={`${item.label}-${MONTH_LABELS[index]}`}>
+                <g key={`${item.label}-${labels[index]}`}>
                   <circle cx={x} cy={y} r='2.5' fill={item.color} />
                   <text
                     x={x}
@@ -178,7 +203,7 @@ function RealizationLineChart({ series }) {
           </g>
         );
       })}
-      {MONTH_LABELS.map((label, index) => (
+      {labels.map((label, index) => (
         <text
           key={label}
           x={xFor(index)}
@@ -190,6 +215,15 @@ function RealizationLineChart({ series }) {
           {label}
         </text>
       ))}
+      <text
+        x={margin.left + chartWidth / 2}
+        y={chartBottom + 40}
+        textAnchor='middle'
+        fill='#64748b'
+        fontSize='9'
+      >
+        {mode === 'daily' ? 'Tanggal' : 'Bulan'}
+      </text>
       {series.map((item, index) => {
         const legendWidth = chartWidth / series.length;
         const legendX = margin.left + index * legendWidth;
@@ -226,6 +260,7 @@ export default function DashboardPage() {
   const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   const [month, setMonth] = useState(defaultMonth);
+  const [chartMode, setChartMode] = useState('daily');
   const [selectedUser, setSelectedUser] = useState('');
   const [users, setUsers] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -254,10 +289,18 @@ export default function DashboardPage() {
     loadDashboard();
   }, [month, selectedUser]);
 
-  const realized = summary?.realized || {};
-  const targets = summary?.targets || {};
-  const hasAnyTarget = Object.values(targets).some((v) => Number(v) > 0);
   const selectedYear = month.slice(0, 4);
+  const selectedMonthIndex = Number(month.slice(5, 7)) - 1;
+  const selectedMonthNumber = selectedMonthIndex + 1;
+  const daysInSelectedMonth = new Date(
+    Number(selectedYear),
+    selectedMonthNumber,
+    0,
+  ).getDate();
+  const isCurrentMonth =
+    Number(selectedYear) === now.getFullYear() &&
+    selectedMonthNumber === now.getMonth() + 1;
+  const daysWithData = isCurrentMonth ? now.getDate() : daysInSelectedMonth;
 
   return (
     <div className='space-y-6'>
@@ -273,37 +316,25 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        {/* <Group gap='sm'>
-          {isManager && (
-            <Select
-              size='xs'
-              placeholder='Semua RM / Pegawai'
-              clearable
-              leftSection={<Users size={14} />}
-              value={selectedUser}
-              onChange={(val) => setSelectedUser(val || '')}
-              data={users.map((u) => ({
-                value: u.id,
-                label: `${u.full_name} (${u.role})`,
-              }))}
-              className='w-52'
-            />
-          )}
+        <Group gap='xs' className='min-w-0 max-w-full flex-wrap'>
+          <SegmentedControl
+            size='xs'
+            data={[
+              { label: 'Bulanan', value: 'monthly' },
+              { label: 'Harian', value: 'daily' },
+            ]}
+            value={chartMode}
+            onChange={setChartMode}
+          />
           <TextInput
             size='xs'
             type='month'
             value={month}
             onChange={(e) => setMonth(e.currentTarget.value || defaultMonth)}
+            className='w-fit max-w-full'
           />
-        </Group> */}
+        </Group>
       </div>
-      <TextInput
-        size='xs'
-        type='month'
-        value={month}
-        onChange={(e) => setMonth(e.currentTarget.value || defaultMonth)}
-        className='w-fit'
-      />
 
       {loading ? (
         <div className='py-16 flex justify-center'>
@@ -369,10 +400,43 @@ export default function DashboardPage() {
           )} */}
 
           <Paper withBorder p='lg' radius='md' className='bg-white space-y-4'>
+            <div>
+              <Text fw={700} size='md'>
+                Realisasi Produk
+              </Text>
+              <Text size='xs' c='dimmed'>
+                Contoh total {isCurrentMonth ? 'MTD' : 'bulan penuh'}{' '}
+                {MONTH_LABELS[selectedMonthIndex]} {selectedYear}; data aktual
+                menyusul.
+              </Text>
+            </div>
+
+            <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }} spacing='md'>
+              {REALIZATION_CHART_SERIES.map((item) => (
+                <div
+                  key={item.label}
+                  className='border border-slate-200 rounded-lg p-3.5 space-y-2'
+                >
+                  <Text size='xs' fw={600} c='dimmed'>
+                    {item.label}
+                  </Text>
+                  <p className='text-2xl font-bold text-slate-900'>
+                    {item.dailyValues
+                      .slice(0, daysWithData)
+                      .reduce((total, value) => total + value, 0)}
+                  </p>
+                </div>
+              ))}
+            </SimpleGrid>
+          </Paper>
+
+          <Paper withBorder p='lg' radius='md' className='bg-white space-y-4'>
             <Group justify='space-between'>
               <div>
                 <Text fw={700} size='md'>
-                  Tren Realisasi Bulanan {selectedYear}
+                  {chartMode === 'daily'
+                    ? `Tren Realisasi Harian ${MONTH_LABELS[selectedMonthIndex]} ${selectedYear}`
+                    : `Tren Realisasi Bulanan ${selectedYear}`}
                 </Text>
                 <Text size='xs' c='dimmed'>
                   Contoh tampilan grafik; data realisasi aktual menyusul.
@@ -382,61 +446,14 @@ export default function DashboardPage() {
                 Dummy
               </Badge> */}
             </Group>
-            <div className='w-full border border-slate-200 rounded-lg p-4 space-y-4'>
-              <Text fw={600} size='sm'>
-                GMM · LVM · EDC · Emas · Kopra
-              </Text>
-              <RealizationLineChart series={REALIZATION_CHART_SERIES} />
+            <div className='min-w-0 w-full max-w-full overflow-hidden border border-slate-200 rounded-lg p-4 space-y-4'>
+              <RealizationLineChart
+                series={REALIZATION_CHART_SERIES}
+                mode={chartMode}
+                daysCount={daysInSelectedMonth}
+                dataDaysCount={daysWithData}
+              />
             </div>
-          </Paper>
-
-          {/* Akuisisi Produk & Channel (NOA) */}
-          <Paper withBorder p='lg' radius='md' className='bg-white space-y-4'>
-            <div>
-              <Text fw={700} size='md'>
-                Product & Digital Acquisition (NOA)
-              </Text>
-              <Text size='xs' c='dimmed'>
-                Pencapaian jumlah pembukaan akun / aktivasi produk.
-              </Text>
-            </div>
-
-            <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing='md'>
-              {NOA_METRICS.map((m) => {
-                const real = realized[m.code] || 0;
-                const tgt = targets[m.code] || 0;
-                const pct = calcPct(real, tgt);
-                return (
-                  <div
-                    key={m.code}
-                    className='border border-slate-200 rounded-lg p-3.5 space-y-2'
-                  >
-                    <Text size='xs' fw={600} c='dimmed'>
-                      {m.label}
-                    </Text>
-                    <div className='flex items-baseline justify-between'>
-                      <p className='text-2xl font-bold text-slate-900'>
-                        {real}{' '}
-                        <span className='text-xs font-normal text-slate-500'>
-                          NOA
-                        </span>
-                      </p>
-                      {tgt > 0 && (
-                        <Text size='xs' c='dimmed'>
-                          / {tgt} ({pct}%)
-                        </Text>
-                      )}
-                    </div>
-                    <Progress
-                      value={pct}
-                      color={pct >= 100 ? 'teal' : 'indigo'}
-                      size='sm'
-                      radius='xl'
-                    />
-                  </div>
-                );
-              })}
-            </SimpleGrid>
           </Paper>
         </>
       )}
