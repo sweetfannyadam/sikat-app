@@ -415,10 +415,15 @@ export default function ClientDetailPage() {
           label: `${u.full_name} (${u.role})`,
         }))}
       />
-      <Button size='compact-xs' onClick={handleUpdatePic}>
+      <Button
+        style={{ cursor: 'pointer' }}
+        size='compact-xs'
+        onClick={handleUpdatePic}
+      >
         Save
       </Button>
       <Button
+        style={{ cursor: 'pointer' }}
         size='compact-xs'
         variant='subtle'
         color='gray'
@@ -435,6 +440,7 @@ export default function ClientDetailPage() {
       {/* Top Bar: Back Button + Breadcrumb */}
       <div className='flex items-center gap-3 text-xs text-slate-500'>
         <Button
+          style={{ cursor: 'pointer' }}
           component={Link}
           to='/nasabah'
           variant='default'
@@ -556,7 +562,11 @@ export default function ClientDetailPage() {
             </div>
           </div>
 
-          <Button leftSection={<Plus size={16} />} onClick={openNewLog}>
+          <Button
+            style={{ cursor: 'pointer' }}
+            leftSection={<Plus size={16} />}
+            onClick={openNewLog}
+          >
             Log Call Report
           </Button>
         </div>
@@ -738,6 +748,7 @@ export default function ClientDetailPage() {
                 Next Steps (Rencana)
               </Text>
               <Button
+                style={{ cursor: 'pointer' }}
                 variant='light'
                 size='compact-xs'
                 leftSection={<Plus size={12} />}
@@ -779,6 +790,7 @@ export default function ClientDetailPage() {
                       </div>
                       <Group gap='xs'>
                         <Button
+                          style={{ cursor: 'pointer' }}
                           size='xs'
                           variant='default'
                           radius='xl'
@@ -787,6 +799,7 @@ export default function ClientDetailPage() {
                           Skip
                         </Button>
                         <Button
+                          style={{ cursor: 'pointer' }}
                           size='xs'
                           radius='xl'
                           leftSection={<Check size={14} />}
@@ -837,13 +850,18 @@ export default function ClientDetailPage() {
           />
           <Group justify='flex-end' mt='md'>
             <Button
+              style={{ cursor: 'pointer' }}
               variant='subtle'
               color='gray'
               onClick={() => setShowStepModal(false)}
             >
               Cancel
             </Button>
-            <Button type='submit' loading={submitting}>
+            <Button
+              style={{ cursor: 'pointer' }}
+              type='submit'
+              loading={submitting}
+            >
               Save Schedule
             </Button>
           </Group>
@@ -908,6 +926,7 @@ export default function ClientDetailPage() {
                   Realisasi Produk (Volume Rp / NOA)
                 </Text>
                 <Button
+                  style={{ cursor: 'pointer' }}
                   variant='subtle'
                   size='compact-xs'
                   onClick={handleAddClosingRow}
@@ -1013,13 +1032,18 @@ export default function ClientDetailPage() {
 
           <Group justify='flex-end' mt='md'>
             <Button
+              style={{ cursor: 'pointer' }}
               variant='subtle'
               color='gray'
               onClick={() => setShowLogModal(false)}
             >
               Cancel
             </Button>
-            <Button type='submit' loading={submitting}>
+            <Button
+              style={{ cursor: 'pointer' }}
+              type='submit'
+              loading={submitting}
+            >
               {editingActivityId ? 'Update Call Report' : 'Save Call Report'}
             </Button>
           </Group>

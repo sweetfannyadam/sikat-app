@@ -10,39 +10,38 @@ export const authenticate = async (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const { data: authData, error: authError } =
-      await supabase.auth.getUser(token);
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser(token);
 
-    if (authError || !authData?.user) {
+    if (error || !user) {
       return res
         .status(401)
-        .json({ error: 'Token tidak valid atau sudah kedaluwarsa.' });
+        .json({ error: 'Sesi tidak valid atau sudah kedaluwarsa.' });
     }
 
-    // Ambil profil dan role dari tabel users
-    const { data: profile, error: profileError } = await supabase
+    const { data: profile, error: profErr } = await supabase
       .from('users')
       .select('id, full_name, email, role, is_active')
-      .eq('id', authData.user.id)
+      .eq('id', user.id)
       .single();
 
-    if (profileError || !profile || !profile.is_active) {
-      if (authError || !authData?.user) {
-        console.error('Detail Auth Error dari Supabase:', authError); // <-- tambahkan baris ini
-        return res
-          .status(401)
-          .json({ error: 'Token tidak valid atau sudah kedaluwarsa.' });
-      }
+    if (profErr || !profile) {
       return res
         .status(403)
-        .json({ error: 'Akun pegawai tidak ditemukan atau nonaktif.' });
+        .json({ error: 'Profil pegawai belum terdaftar di sistem.' });
+    }
+
+    if (!profile.is_active) {
+      return res
+        .status(403)
+        .json({ error: 'Akun Anda telah dinonaktifkan. Hubungi BM/Admin.' });
     }
 
     req.user = profile;
     next();
   } catch (err) {
-    res
-      .status(500)
-      .json({ error: 'Terjadi kesalahan saat verifikasi autentikasi.' });
+    res.status(500).json({ error: err.message });
   }
 };

@@ -6,6 +6,7 @@ import activityRoutes from './routes/activityRoutes.js';
 import nextStepRoutes from './routes/nextStepRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
+import userRoutes from './routes/userRoutes.js';
 
 const app = express();
 
@@ -25,5 +26,6 @@ app.use('/api/activities', activityRoutes);
 app.use('/api/next-steps', nextStepRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api', settingRoutes);
+app.use('/api/users', userRoutes);
 
 export default app;

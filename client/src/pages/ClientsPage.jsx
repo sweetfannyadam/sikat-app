@@ -57,6 +57,18 @@ const renderStatusBadge = (status) => {
   );
 };
 
+const INITIAL_CREATE_FORM = {
+  full_name: '',
+  email: '',
+  password: '',
+  role: 'PEGAWAI',
+};
+
+const openCreateModal = () => {
+  setCreateForm(INITIAL_CREATE_FORM);
+  setCreateOpened(true);
+};
+
 export default function ClientsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -122,12 +134,11 @@ export default function ClientsPage() {
         body: JSON.stringify({
           ...form,
           // Selain KACAB, otomatis kunci PIC ke diri sendiri
-          assigned_user_ids: isKacab
-            ? form.assigned_user_ids
-            : [user.id],
+          assigned_user_ids: isKacab ? form.assigned_user_ids : [user.id],
         }),
       });
       toast.success('Nasabah berhasil ditambahkan.');
+      setCreateForm(INITIAL_CREATE_FORM);
       setOpened(false);
       loadData();
     } catch (err) {
@@ -380,9 +391,7 @@ export default function ClientsPage() {
               searchable
               clearable
               value={form.assigned_user_ids}
-              onChange={(val) =>
-                setForm({ ...form, assigned_user_ids: val })
-              }
+              onChange={(val) => setForm({ ...form, assigned_user_ids: val })}
               data={userOptions}
             />
           )}

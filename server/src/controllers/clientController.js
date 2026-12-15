@@ -1,5 +1,16 @@
 import { supabase } from '../config/supabase.js';
 
+const PRIVILEGED_ROLES = ['BM', 'BOM', 'BFTM', 'BBC'];
+
+function getTodayWIB() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
 const normalizeAssigneeIds = (ids) => {
   if (!Array.isArray(ids)) return null;
   if (
@@ -35,6 +46,14 @@ const withAssignedUsers = (client) => {
   };
 };
 
+const isClientAssignedToUser = (client, userId) => {
+  if (client.assigned_to === userId) return true;
+  return (client.client_assignments || []).some(
+    (assignment) =>
+      assignment?.user?.id === userId || assignment?.user_id === userId,
+  );
+};
+
 export const getClients = async (req, res) => {
   try {
     const { search, segment } = req.query;
@@ -58,10 +77,11 @@ export const getClients = async (req, res) => {
         `name.ilike.%${s}%,pic_name.ilike.%${s}%,address.ilike.%${s}%`,
       );
     }
+
     const { data, error } = await query;
     if (error) throw error;
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = getTodayWIB();
 
     const formatted = data.map((c) => {
       const openSteps = (c.next_steps || []).filter((s) => s.status === 'OPEN');
@@ -104,22 +124,22 @@ export const createClient = async (req, res) => {
       assigned_user_ids,
       existing_products,
     } = req.body;
+
     if (!name || !segment) {
       return res
         .status(400)
         .json({ error: 'Nama nasabah dan segmen wajib diisi.' });
     }
 
-    const requestedIds =
-      req.user.role === 'KACAB'
-        ? normalizeAssigneeIds(
-            assigned_user_ids ?? (assigned_to ? [assigned_to] : []),
-          )
-        : [req.user.id];
+    const canAssignOthers = PRIVILEGED_ROLES.includes(req.user.role);
+    const requestedIds = canAssignOthers
+      ? normalizeAssigneeIds(
+          assigned_user_ids ?? (assigned_to ? [assigned_to] : [req.user.id]),
+        )
+      : [req.user.id];
+
     if (!requestedIds) {
-      return res
-        .status(400)
-        .json({ error: 'Daftar PIC nasabah tidak valid.' });
+      return res.status(400).json({ error: 'Daftar PIC nasabah tidak valid.' });
     }
 
     const validAssignees =
@@ -221,20 +241,42 @@ export const updateClient = async (req, res) => {
   try {
     const { id } = req.params;
     const updates = { ...req.body };
+
+    const { data: existingClient, error: fetchErr } = await supabase
+      .from('clients')
+      .select('*, client_assignments(user_id)')
+      .eq('id', id)
+      .single();
+
+    if (fetchErr || !existingClient) {
+      return res.status(404).json({ error: 'Nasabah tidak ditemukan.' });
+    }
+
+    const isPrivileged = PRIVILEGED_ROLES.includes(req.user.role);
+    if (!isPrivileged && !isClientAssignedToUser(existingClient, req.user.id)) {
+      return res.status(403).json({
+        error:
+          'Anda tidak berhak mengubah data nasabah yang bukan kelolaan Anda.',
+      });
+    }
+
     const hasAssigneeUpdate =
       Object.hasOwn(updates, 'assigned_user_ids') ||
       Object.hasOwn(updates, 'assigned_to');
     let assigneeIds;
 
     if (hasAssigneeUpdate) {
-      if (req.user.role !== 'KACAB') {
+      if (!isPrivileged) {
         return res
           .status(403)
-          .json({ error: 'Hanya KACAB yang dapat mengubah PIC nasabah.' });
+          .json({
+            error: 'Hanya pimpinan cabang yang dapat mengubah PIC nasabah.',
+          });
       }
 
       assigneeIds = normalizeAssigneeIds(
-        updates.assigned_user_ids ?? [updates.assigned_to],
+        updates.assigned_user_ids ??
+          (updates.assigned_to ? [updates.assigned_to] : []),
       );
       delete updates.assigned_user_ids;
       delete updates.assigned_to;
@@ -252,6 +294,10 @@ export const updateClient = async (req, res) => {
           .status(400)
           .json({ error: 'Satu atau lebih PIC nasabah tidak ditemukan.' });
       }
+
+      if (assigneeIds.length > 0 && !Object.hasOwn(updates, 'assigned_to')) {
+        updates.assigned_to = assigneeIds[0];
+      }
     }
 
     let data;
@@ -265,13 +311,7 @@ export const updateClient = async (req, res) => {
       if (error) throw error;
       data = updatedClient;
     } else {
-      const { data: currentClient, error } = await supabase
-        .from('clients')
-        .select()
-        .eq('id', id)
-        .single();
-      if (error) throw error;
-      data = currentClient;
+      data = existingClient;
     }
 
     if (hasAssigneeUpdate) {

@@ -96,7 +96,7 @@ export default function AppLayout() {
               Action Items
             </NavLink>
 
-            {['KACAB', 'BFTM'].includes(user?.role) && (
+            {['BM'].includes(user?.role) && (
               <NavLink
                 to='/pengaturan'
                 className={({ isActive }) => linkClass(isActive)}

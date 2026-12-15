@@ -127,6 +127,7 @@ export default function NextStepsPage() {
 
                         <Group gap='xs'>
                           <Button
+                            style={{ cursor: 'pointer' }}
                             component={Link}
                             to={`/nasabah/${item.client?.id}`}
                             size='xs'
@@ -135,12 +136,13 @@ export default function NextStepsPage() {
                             Buka & Catat Hasil
                           </Button>
                           <Button
+                            style={{ cursor: 'pointer' }}
                             size='xs'
                             variant='default'
                             onClick={() => markStatus(item.id, 'DONE')}
                             leftSection={<Check size={13} />}
                           >
-                            Quick Done
+                            Tandai Selesai
                           </Button>
                         </Group>
                       </Paper>

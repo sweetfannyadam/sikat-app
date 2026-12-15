@@ -1,17 +1,25 @@
 @layer theme, base, mantine, components, utilities;
 
 @import 'tailwindcss';
-@import '@mantine/core/styles.layer.css';
+@import '@mantine/core/styles.css';
 
-body {
-  background-color: #f8f9fb;
-  color: #111827;
-  font-family:
-    'Plus Jakarta Sans',
-    -apple-system,
-    BlinkMacSystemFont,
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  a[href] {
+    cursor: pointer;
+  }
+
+  body {
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-family:
+      'Inter',
+      system-ui,
+      -apple-system,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
 }
 
 .client-table-row {
@@ -42,4 +50,3 @@ body {
 .client-assignee-pills-list::-webkit-scrollbar {
   display: none;
 }
-

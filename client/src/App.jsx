@@ -17,6 +17,12 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+function RoleRoute({ allowed, children }) {
+  const { user } = useAuth();
+  if (!allowed.includes(user?.role)) return <Navigate to='/' replace />;
+  return children;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -36,7 +42,14 @@ export default function App() {
             <Route path='nasabah' element={<ClientsPage />} />
             <Route path='nasabah/:id' element={<ClientDetailPage />} />
             <Route path='tindak-lanjut' element={<NextStepsPage />} />
-            <Route path='pengaturan' element={<SettingsPage />} />
+            <Route
+              path='pengaturan'
+              element={
+                <RoleRoute allowed={['BM']}>
+                  <SettingsPage />
+                </RoleRoute>
+              }
+            />
           </Route>
         </Routes>
       </BrowserRouter>
