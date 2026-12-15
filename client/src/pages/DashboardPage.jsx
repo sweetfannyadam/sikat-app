@@ -404,16 +404,19 @@ export default function DashboardPage() {
             ]}
             value={chartMode}
             onChange={setChartMode}
+            styles={{ label: { cursor: 'pointer' } }}
           />
           {chartMode === 'daily' && (
             <TextInput
               size='xs'
               type='month'
               value={month}
+              onClick={(event) => event.currentTarget.showPicker?.()}
               onChange={(e) =>
                 setMonth(e.currentTarget.value || defaultMonth)
               }
               className='w-fit max-w-full'
+              styles={{ input: { cursor: 'pointer' } }}
             />
           )}
         </Group>
