@@ -81,20 +81,21 @@ const MONTH_LABELS = [
   'Des',
 ];
 
-function RealizationLineChart({ series, mode, daysCount, dataDaysCount }) {
+function RealizationLineChart({ series, mode, daysCount }) {
   const width = 640;
   const height = 320;
   const margin = { top: 24, right: 16, bottom: 82, left: 44 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
   const chartBottom = margin.top + chartHeight;
+  const [hoveredPoint, setHoveredPoint] = useState(null);
   const labels =
     mode === 'daily'
       ? Array.from({ length: daysCount }, (_, index) => String(index + 1))
       : MONTH_LABELS;
   const valuesFor = (item) =>
     mode === 'daily'
-      ? item.dailyValues.slice(0, dataDaysCount)
+      ? item.dailyValues.slice(0, daysCount)
       : item.monthlyValues;
   const horizontalPadding = 12;
   const maxValue = Math.max(
@@ -112,6 +113,9 @@ function RealizationLineChart({ series, mode, daysCount, dataDaysCount }) {
       Math.max(labels.length - 1, 1);
   const yFor = (value) => chartBottom - (value / maxValue) * chartHeight;
   const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const hoveredValueY = hoveredPoint
+    ? Math.max(margin.top + 8, hoveredPoint.y - 10)
+    : 0;
 
   return (
     <svg
@@ -126,6 +130,23 @@ function RealizationLineChart({ series, mode, daysCount, dataDaysCount }) {
         Contoh tren realisasi {mode === 'daily' ? 'harian' : 'bulanan'} per
         produk
       </title>
+      <defs>
+        <filter
+          id='chart-value-shadow'
+          x='-20%'
+          y='-20%'
+          width='140%'
+          height='140%'
+        >
+          <feDropShadow
+            dx='1'
+            dy='2'
+            stdDeviation='1.5'
+            floodColor='#0f172a'
+            floodOpacity='0.55'
+          />
+        </filter>
+      </defs>
       {ticks.map((tick) => {
         const y = chartBottom - tick * chartHeight;
         return (
@@ -157,7 +178,20 @@ function RealizationLineChart({ series, mode, daysCount, dataDaysCount }) {
         y2={chartBottom}
         stroke='#94a3b8'
       />
-      {series.map((item, seriesIndex) => {
+      {hoveredPoint && (
+        <line
+          x1={hoveredPoint.x}
+          x2={hoveredPoint.x}
+          y1={hoveredPoint.y}
+          y2={chartBottom}
+          stroke={hoveredPoint.color}
+          strokeWidth='1'
+          strokeDasharray='4 4'
+          opacity='0.7'
+          pointerEvents='none'
+        />
+      )}
+      {series.map((item) => {
         const values = valuesFor(item);
         const points = values
           .map((value, index) => `${xFor(index)},${yFor(value)}`)
@@ -175,34 +209,58 @@ function RealizationLineChart({ series, mode, daysCount, dataDaysCount }) {
             {values.map((value, index) => {
               const x = xFor(index);
               const y = yFor(value);
-              const labelOffset = seriesIndex % 2 === 0 ? -8 : 12;
-              const labelY = Math.min(
-                chartBottom - 2,
-                Math.max(margin.top + 8, y + labelOffset),
-              );
+              const point = {
+                x,
+                y,
+                value,
+                color: item.color,
+                series: item.label,
+                label: labels[index],
+              };
 
               return (
-                <g key={`${item.label}-${labels[index]}`}>
+                <g
+                  key={`${item.label}-${labels[index]}`}
+                  onMouseEnter={() => setHoveredPoint(point)}
+                  onMouseLeave={() => setHoveredPoint(null)}
+                  onFocus={() => setHoveredPoint(point)}
+                  onBlur={() => setHoveredPoint(null)}
+                  tabIndex={0}
+                  role='img'
+                  aria-label={`${item.label}, ${
+                    mode === 'daily' ? 'tanggal' : 'bulan'
+                  } ${labels[index]}: ${value}`}
+                  className='cursor-pointer'
+                >
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r='8'
+                    fill='transparent'
+                    pointerEvents='all'
+                  />
                   <circle cx={x} cy={y} r='2.5' fill={item.color} />
-                  <text
-                    x={x}
-                    y={labelY}
-                    textAnchor='middle'
-                    fill='#334155'
-                    fontSize='8'
-                    fontWeight='600'
-                    paintOrder='stroke'
-                    stroke='white'
-                    strokeWidth='2'
-                  >
-                    {value}
-                  </text>
                 </g>
               );
             })}
           </g>
         );
       })}
+      {hoveredPoint && (
+        <g pointerEvents='none'>
+          <text
+            x={hoveredPoint.x}
+            y={hoveredValueY}
+            textAnchor='middle'
+            fill={hoveredPoint.color}
+            fontSize='12'
+            fontWeight='700'
+            filter='url(#chart-value-shadow)'
+          >
+            {hoveredPoint.value}
+          </text>
+        </g>
+      )}
       {labels.map((label, index) => (
         <text
           key={label}
@@ -450,8 +508,9 @@ export default function DashboardPage() {
               <RealizationLineChart
                 series={REALIZATION_CHART_SERIES}
                 mode={chartMode}
-                daysCount={daysInSelectedMonth}
-                dataDaysCount={daysWithData}
+                daysCount={
+                  chartMode === 'daily' ? daysWithData : MONTH_LABELS.length
+                }
               />
             </div>
           </Paper>
