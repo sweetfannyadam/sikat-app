@@ -68,11 +68,12 @@ const openCreateModal = () => {
   setCreateForm(INITIAL_CREATE_FORM);
   setCreateOpened(true);
 };
+const PRIVILEGED_ROLES = ['BM'];
 
 export default function ClientsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const isKacab = user?.role === 'KACAB';
+  const isPrivilegedRole = user?.role && PRIVILEGED_ROLES.includes(user.role);
 
   const [clients, setClients] = useState([]);
   const [users, setUsers] = useState([]);
@@ -101,7 +102,7 @@ export default function ClientsPage() {
       if (segment) params.set('segment', segment);
 
       const requests = [apiFetch(`/clients?${params.toString()}`)];
-      if (isKacab) requests.push(apiFetch('/users'));
+      if (isPrivilegedRole) requests.push(apiFetch('/users'));
 
       const [clRes, usRes] = await Promise.all(requests);
       setClients(clRes.data || []);
@@ -133,8 +134,10 @@ export default function ClientsPage() {
         method: 'POST',
         body: JSON.stringify({
           ...form,
-          // Selain KACAB, otomatis kunci PIC ke diri sendiri
-          assigned_user_ids: isKacab ? form.assigned_user_ids : [user.id],
+          // Selain BM, otomatis kunci assignee ke diri sendiri
+          assigned_user_ids: isPrivilegedRole
+            ? form.assigned_user_ids
+            : [user.id],
         }),
       });
       toast.success('Nasabah berhasil ditambahkan.');
@@ -149,7 +152,7 @@ export default function ClientsPage() {
   };
 
   const userOptions = [
-    { value: user.id, label: `${user.full_name} (Saya - KACAB)` },
+    { value: user.id, label: `${user.full_name} (Saya - BM)` },
     ...users
       .filter((u) => u.id !== user.id)
       .map((u) => ({ value: u.id, label: `${u.full_name} (${u.role})` })),
@@ -166,7 +169,11 @@ export default function ClientsPage() {
             Kelola portofolio nasabah cabang dan pantau tenggat tindak lanjut.
           </p>
         </div>
-        <Button leftSection={<Plus size={16} />} onClick={openCreateModal}>
+        <Button
+          style={{ cursor: 'pointer' }}
+          leftSection={<Plus size={16} />}
+          onClick={openCreateModal}
+        >
           Tambah Nasabah
         </Button>
       </div>
@@ -183,7 +190,7 @@ export default function ClientsPage() {
             e.preventDefault();
             loadData();
           }}
-          className='flex-1 min-w-[240px] max-w-sm'
+          className='flex-1 min-w-60] max-w-sm'
         >
           <TextInput
             placeholder='Cari nama nasabah lalu tekan Enter...'
@@ -383,8 +390,8 @@ export default function ClientsPage() {
             }
           />
 
-          {/* Hanya muncul jika yang login adalah KACAB */}
-          {isKacab && (
+          {/* Hanya muncul jika yang login adalah BM */}
+          {isPrivilegedRole && (
             <MultiSelect
               label='PIC Cabang (RM Penanggung Jawab)'
               description='Pilih beberapa pegawai, atau kosongkan jika PIC belum ditentukan.'
@@ -408,13 +415,18 @@ export default function ClientsPage() {
 
           <Group justify='flex-end' mt='md'>
             <Button
+              style={{ cursor: 'pointer' }}
               variant='subtle'
               color='gray'
               onClick={() => setOpened(false)}
             >
               Batal
             </Button>
-            <Button type='submit' loading={submitting}>
+            <Button
+              style={{ cursor: 'pointer' }}
+              type='submit'
+              loading={submitting}
+            >
               Simpan Nasabah
             </Button>
           </Group>

@@ -15,6 +15,7 @@ export default function AppLayout() {
   const { user, logout } = useAuth();
   const location = useLocation();
   const [activeClientName, setActiveClientName] = useState('');
+  const PRIVILEGED_ROLES = ['BM'];
 
   // Deteksi apakah sedang berada di /nasabah/:id
   const clientMatch = location.pathname.match(/^\/nasabah\/([^/]+)$/);
@@ -50,7 +51,7 @@ export default function AppLayout() {
                 SIKAT
               </p>
               <p className='text-xs text-slate-500 mt-0.5'>
-                Funding Management
+                Sistem Kunjungan & Akuisisi Terpadu
               </p>
             </div>
           </div>
@@ -96,7 +97,7 @@ export default function AppLayout() {
               Action Items
             </NavLink>
 
-            {['BM'].includes(user?.role) && (
+            {PRIVILEGED_ROLES.includes(user?.role) && (
               <NavLink
                 to='/pengaturan'
                 className={({ isActive }) => linkClass(isActive)}
@@ -116,6 +117,7 @@ export default function AppLayout() {
             <p className='text-xs text-slate-500'>{user?.role}</p>
           </div>
           <button
+            style={{ cursor: 'pointer' }}
             onClick={logout}
             className='w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer'
           >

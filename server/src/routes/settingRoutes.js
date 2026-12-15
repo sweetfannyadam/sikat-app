@@ -10,8 +10,10 @@ import {
 const router = Router();
 router.use(authenticate);
 
+const PRIVILEGED_ROLES = ['BM'];
+
 router.get('/targets', getTargets);
-router.put('/targets', requireRole(['KACAB']), upsertTargets);
+router.put('/targets', requireRole(PRIVILEGED_ROLES), upsertTargets);
 router.get('/users', getUsers);
 
 export default router;

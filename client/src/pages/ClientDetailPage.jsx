@@ -8,8 +8,8 @@ import {
   Avatar,
   Text,
   Modal,
-  MultiSelect,
   Select,
+  MultiSelect,
   Textarea,
   NumberInput,
   TextInput,
@@ -36,6 +36,20 @@ import { apiFetch } from '../lib/api';
 import { formatDate, formatRupiah } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
 
+const PRIVILEGED_ROLES = ['BM'];
+const PROD_OPTIONS = [
+  'Giro',
+  'Tabungan',
+  'Deposito',
+  'm-Banking',
+  'Kopra',
+  'QRIS',
+  'Payroll',
+];
+
+const getTodayWIB = () =>
+  new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+
 const CHANNELS = [
   { key: 'ALL', label: 'All Activity' },
   { key: 'KUNJUNGAN', label: 'On-site Visit' },
@@ -45,10 +59,10 @@ const CHANNELS = [
 ];
 
 const OUTCOME_LABELS = {
-  CLOSING: { label: 'Closing', color: 'teal' },
+  CLOSING: { label: 'Closed Won', color: 'teal' },
   BERMINAT: { label: 'Hot Prospect', color: 'indigo' },
   FOLLOW_UP: { label: 'Follow-up', color: 'yellow' },
-  BELUM_BERMINAT: { label: 'Drop', color: 'gray' },
+  BELUM_BERMINAT: { label: 'Closed Lost / Drop', color: 'gray' },
 };
 
 const PRODUCT_CONFIG = [
@@ -61,66 +75,58 @@ const PRODUCT_CONFIG = [
   { code: 'PAYROLL', label: 'Payroll (NOA)', value_type: 'UNIT' },
 ];
 
-const toWhatsAppNumber = (phone) => {
-  let digits = String(phone || '')
-    .replace(/\D/g, '')
-    .replace(/^00/, '');
-  if (!digits) return null;
-
-  const localNumber = digits.startsWith('62')
-    ? digits.slice(2).replace(/^0/, '')
-    : digits.replace(/^0/, '');
-
-  return localNumber ? `62${localNumber}` : null;
-};
-
 export default function ClientDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
-  const isKacab = user?.role === 'KACAB';
+  const isPrivileged = PRIVILEGED_ROLES.includes(user?.role);
+  const today = getTodayWIB();
 
   const [client, setClient] = useState(null);
   const [users, setUsers] = useState([]);
   const [filterCh, setFilterCh] = useState('ALL');
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Modal Call Report (Create / Edit / Complete from Next Step)
+  // Modal Edit Profil Nasabah
+  const [showEditClientModal, setShowEditClientModal] = useState(false);
+  const [clientForm, setClientForm] = useState({
+    name: '',
+    segment: 'WHOLESALE',
+    pic_name: '',
+    pic_phone: '',
+    address: '',
+    assigned_to: '',
+    existing_products: [],
+  });
+
+  // Modal Call Report
   const [showLogModal, setShowLogModal] = useState(false);
   const [editingActivityId, setEditingActivityId] = useState(null);
   const [completingStep, setCompletingStep] = useState(null);
 
-  // Modal Add Next Step (Jadwal Rencana Kunjungan)
+  // Modal Add Next Step
   const [showStepModal, setShowStepModal] = useState(false);
   const [stepForm, setStepForm] = useState({ title: '', due_date: '' });
 
-  // Edit Assigned RM
-  const [editingPic, setEditingPic] = useState(false);
-  const [editingPicBelow, setEditingPicBelow] = useState(false);
-  const [selectedPic, setSelectedPic] = useState([]);
-  const [submitting, setSubmitting] = useState(false);
-
-  const defaultActForm = {
+  const makeDefaultActForm = () => ({
+    activity_date: getTodayWIB(),
     channel: 'KUNJUNGAN',
     outcome: 'BERMINAT',
     notes: '',
     next_title: '',
     next_due: '',
     closings: [{ product_type: 'GIRO', value_type: 'NOMINAL', amount: '' }],
-  };
-  const [actForm, setActForm] = useState(defaultActForm);
+  });
+  const [actForm, setActForm] = useState(makeDefaultActForm);
 
   const loadDetail = async () => {
     try {
       setLoading(true);
       const reqs = [apiFetch(`/clients/${id}`)];
-      if (isKacab && users.length === 0) reqs.push(apiFetch('/users'));
+      if (isPrivileged && users.length === 0) reqs.push(apiFetch('/users'));
 
       const [clRes, usRes] = await Promise.all(reqs);
       setClient(clRes.data);
-      setSelectedPic(
-        clRes.data?.assigned_users?.map((assignedUser) => assignedUser.id) ||
-          (clRes.data?.assigned_to ? [clRes.data.assigned_to] : []),
-      );
       if (usRes) setUsers(usRes.data || []);
     } catch (err) {
       toast.error(err.message);
@@ -133,31 +139,70 @@ export default function ClientDetailPage() {
     loadDetail();
   }, [id]);
 
-  // Buka Modal Log Baru
+  // Buka Modal Edit Profil Nasabah
+  const openEditClient = () => {
+    setClientForm({
+      name: client.name || '',
+      segment: client.segment || 'WHOLESALE',
+      pic_name: client.pic_name || '',
+      pic_phone: client.pic_phone || '',
+      address: client.address || '',
+      assigned_to: client.assigned_to || '',
+      existing_products: client.existing_products || [],
+    });
+    setShowEditClientModal(true);
+  };
+
+  const handleUpdateClient = async (e) => {
+    e.preventDefault();
+    try {
+      setSubmitting(true);
+      const payload = {
+        name: clientForm.name,
+        segment: clientForm.segment,
+        pic_name: clientForm.pic_name,
+        pic_phone: clientForm.pic_phone,
+        address: clientForm.address,
+        existing_products: clientForm.existing_products,
+        ...(isPrivileged ? { assigned_to: clientForm.assigned_to } : {}),
+      };
+      await apiFetch(`/clients/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      toast.success('Profil nasabah berhasil diperbarui.');
+      setShowEditClientModal(false);
+      loadDetail();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const openNewLog = () => {
     setEditingActivityId(null);
     setCompletingStep(null);
-    setActForm(defaultActForm);
+    setActForm(makeDefaultActForm());
     setShowLogModal(true);
   };
 
-  // Buka Modal Log dari tombol "Complete & Log" pada Rencana (Next Step)
   const openCompleteStepLog = (step) => {
     setEditingActivityId(null);
     setCompletingStep(step);
     setActForm({
-      ...defaultActForm,
+      ...makeDefaultActForm(),
       channel: 'KUNJUNGAN',
       notes: `Tindak lanjut dari jadwal: "${step.title}" — `,
     });
     setShowLogModal(true);
   };
 
-  // Buka Modal Edit untuk Aktivitas yang Sudah Tersimpan di Timeline
   const openEditActivity = (act) => {
     setCompletingStep(null);
     setEditingActivityId(act.id);
     setActForm({
+      activity_date: act.activity_date || today,
       channel: act.channel,
       outcome: act.outcome,
       notes: act.notes || '',
@@ -189,26 +234,6 @@ export default function ClientDetailPage() {
     } catch (err) {
       toast.error(err.message);
     }
-  };
-
-  const handleUpdatePic = async () => {
-    try {
-      await apiFetch(`/clients/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ assigned_user_ids: selectedPic }),
-      });
-      toast.success('PIC nasabah diperbarui.');
-      setEditingPic(false);
-      setEditingPicBelow(false);
-      loadDetail();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
-
-  const openPicEditor = () => {
-    setEditingPicBelow(selectedPic.length > 0);
-    setEditingPic(true);
   };
 
   const handleSkipStep = async (stepId) => {
@@ -301,7 +326,7 @@ export default function ClientDetailPage() {
 
     if (actForm.outcome === 'CLOSING' && validClosings.length === 0) {
       return toast.error(
-        'Isi minimal satu Volume (Rp) atau NOA produk yang Closing.',
+        'Isi minimal satu Volume (Rp) atau NOA produk yang Closed Won.',
       );
     }
 
@@ -309,10 +334,10 @@ export default function ClientDetailPage() {
       setSubmitting(true);
 
       if (editingActivityId) {
-        // Mode Edit Call Report
         await apiFetch(`/activities/${editingActivityId}`, {
           method: 'PATCH',
           body: JSON.stringify({
+            activity_date: actForm.activity_date,
             channel: actForm.channel,
             outcome: actForm.outcome,
             notes: actForm.notes,
@@ -321,11 +346,11 @@ export default function ClientDetailPage() {
         });
         toast.success('Call Report berhasil diperbarui.');
       } else {
-        // Mode Buat Call Report Baru (atau Selesai dari Next Step)
         await apiFetch('/activities', {
           method: 'POST',
           body: JSON.stringify({
             client_id: id,
+            activity_date: actForm.activity_date,
             channel: actForm.channel,
             outcome: actForm.outcome,
             notes: actForm.notes,
@@ -345,7 +370,7 @@ export default function ClientDetailPage() {
       }
 
       setShowLogModal(false);
-      setActForm(defaultActForm);
+      setActForm(makeDefaultActForm());
       setEditingActivityId(null);
       setCompletingStep(null);
       loadDetail();
@@ -367,7 +392,8 @@ export default function ClientDetailPage() {
       <div className='text-sm text-red-600 py-8'>Nasabah tidak ditemukan.</div>
     );
 
-  const today = new Date().toISOString().split('T')[0];
+  const canEditClient = isPrivileged || client.assigned_to === user?.id;
+
   const openSteps = (client.next_steps || [])
     .filter((s) => s.status === 'OPEN')
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
@@ -389,52 +415,6 @@ export default function ClientDetailPage() {
     return <MapPin size={14} />;
   };
 
-  const picEditorWidth = Math.min(220 + selectedPic.length * 56, 400);
-  const picEditor = (
-    <Group className='shrink-0' gap='xs' wrap='nowrap'>
-      <MultiSelect
-        size='xs'
-        style={{
-          width: picEditorWidth,
-          maxWidth: '100%',
-          flexShrink: 0,
-        }}
-        styles={{
-          pill: { flexShrink: 0 },
-          pillsList: { flexWrap: 'nowrap', overflowX: 'auto' },
-        }}
-        classNames={{ pillsList: 'client-assignee-pills-list' }}
-        aria-label='Pilih PIC cabang'
-        placeholder={selectedPic.length === 0 ? 'Belum ditentukan' : ''}
-        clearable
-        searchable={true}
-        value={selectedPic}
-        onChange={setSelectedPic}
-        data={users.map((u) => ({
-          value: u.id,
-          label: `${u.full_name} (${u.role})`,
-        }))}
-      />
-      <Button
-        style={{ cursor: 'pointer' }}
-        size='compact-xs'
-        onClick={handleUpdatePic}
-      >
-        Save
-      </Button>
-      <Button
-        style={{ cursor: 'pointer' }}
-        size='compact-xs'
-        variant='subtle'
-        color='gray'
-        onClick={() => setEditingPic(false)}
-      >
-        Cancel
-      </Button>
-    </Group>
-  );
-  const whatsappNumber = toWhatsAppNumber(client.pic_phone);
-
   return (
     <div className='space-y-5'>
       {/* Top Bar: Back Button + Breadcrumb */}
@@ -449,7 +429,7 @@ export default function ClientDetailPage() {
         >
           Back
         </Button>
-        <div className='flex items-center gap-1.5'>
+        <div className='flex items-center gap-1.5 truncate'>
           <Link
             to='/nasabah'
             className='hover:text-indigo-600 transition-colors'
@@ -457,7 +437,9 @@ export default function ClientDetailPage() {
             Clients & Pipeline
           </Link>
           <span>/</span>
-          <span className='text-slate-900 font-medium'>{client.name}</span>
+          <span className='text-slate-900 font-medium truncate'>
+            {client.name}
+          </span>
         </div>
       </div>
 
@@ -479,38 +461,12 @@ export default function ClientDetailPage() {
                 </Badge>
               </Group>
 
-              {/* Assigned RM + Edit Khusus KACAB */}
-              <div className='mt-1'>
-                <div className='client-assignee-scroll flex flex-nowrap items-center gap-2 min-h-9 overflow-x-auto'>
-                  <Text className='shrink-0' size='sm' c='dimmed'>
-                    Assigned RM:{' '}
-                    <span className='font-medium text-slate-800'>
-                      {client.assigned_users?.length
-                        ? client.assigned_users
-                            .map((assignedUser) => assignedUser.full_name)
-                            .join(', ')
-                        : client.pic_user?.full_name || '-'}
-                    </span>
-                  </Text>
-                  {isKacab && !editingPic && (
-                    <Button
-                      className='shrink-0'
-                      variant='subtle'
-                      size='compact-xs'
-                      leftSection={<Pencil size={12} />}
-                      onClick={openPicEditor}
-                    >
-                      Reassign
-                    </Button>
-                  )}
-                  {isKacab && editingPic && !editingPicBelow && picEditor}
-                </div>
-                {isKacab && editingPic && editingPicBelow && (
-                  <div className='client-assignee-scroll mt-1 min-h-9 flex items-center overflow-x-auto'>
-                    {picEditor}
-                  </div>
-                )}
-              </div>
+              <Text size='sm' c='dimmed' mt={4}>
+                Assigned RM:{' '}
+                <span className='font-medium text-slate-800'>
+                  {client.pic_user?.full_name || '-'}
+                </span>
+              </Text>
 
               <div className='flex flex-wrap items-center gap-4 mt-3 text-xs text-slate-600'>
                 {client.pic_name && (
@@ -522,18 +478,7 @@ export default function ClientDetailPage() {
                 {client.pic_phone && (
                   <span className='inline-flex items-center gap-1.5'>
                     <Phone size={14} className='text-slate-400' />{' '}
-                    {whatsappNumber ? (
-                      <a
-                        href={`https://wa.me/${whatsappNumber}`}
-                        target='_blank'
-                        rel='noopener noreferrer'
-                        className='text-slate-600 transition-colors hover:text-green-600 hover:underline'
-                      >
-                        {client.pic_phone}
-                      </a>
-                    ) : (
-                      client.pic_phone
-                    )}
+                    {client.pic_phone}
                   </span>
                 )}
                 {client.address && (
@@ -562,13 +507,25 @@ export default function ClientDetailPage() {
             </div>
           </div>
 
-          <Button
-            style={{ cursor: 'pointer' }}
-            leftSection={<Plus size={16} />}
-            onClick={openNewLog}
-          >
-            Log Call Report
-          </Button>
+          <Group gap='xs'>
+            {canEditClient && (
+              <Button
+                style={{ cursor: 'pointer' }}
+                variant='default'
+                leftSection={<Pencil size={15} />}
+                onClick={openEditClient}
+              >
+                Edit
+              </Button>
+            )}
+            <Button
+              style={{ cursor: 'pointer' }}
+              leftSection={<Plus size={16} />}
+              onClick={openNewLog}
+            >
+              Log Call Report
+            </Button>
+          </Group>
         </div>
       </Paper>
 
@@ -579,6 +536,7 @@ export default function ClientDetailPage() {
           <div className='flex items-center gap-1.5 flex-wrap'>
             {CHANNELS.map((c) => (
               <button
+                style={{ cursor: 'pointer' }}
                 key={c.key}
                 onClick={() => setFilterCh(c.key)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-all ${
@@ -625,7 +583,7 @@ export default function ClientDetailPage() {
                           label: a.outcome,
                           color: 'gray',
                         };
-                        const canEdit = isKacab || a.user_id === user?.id;
+                        const canEdit = isPrivileged || a.user_id === user?.id;
                         return (
                           <Timeline.Item
                             key={a.id}
@@ -733,7 +691,7 @@ export default function ClientDetailPage() {
               </div>
               <div className='bg-slate-50 border border-slate-100 rounded-lg p-3'>
                 <Text size='xs' c='dimmed'>
-                  Closing
+                  Closed Won
                 </Text>
                 <p className='text-2xl font-bold text-teal-600 mt-0.5'>
                   {client.summary?.total_closings || 0}
@@ -767,6 +725,7 @@ export default function ClientDetailPage() {
               <div className='space-y-3'>
                 {openSteps.map((s) => {
                   const isLate = s.due_date < today;
+                  const canModifyStep = isPrivileged || s.user_id === user?.id;
                   return (
                     <div
                       key={s.id}
@@ -788,26 +747,28 @@ export default function ClientDetailPage() {
                           {formatDate(s.due_date)}
                         </p>
                       </div>
-                      <Group gap='xs'>
-                        <Button
-                          style={{ cursor: 'pointer' }}
-                          size='xs'
-                          variant='default'
-                          radius='xl'
-                          onClick={() => handleSkipStep(s.id)}
-                        >
-                          Skip
-                        </Button>
-                        <Button
-                          style={{ cursor: 'pointer' }}
-                          size='xs'
-                          radius='xl'
-                          leftSection={<Check size={14} />}
-                          onClick={() => openCompleteStepLog(s)}
-                        >
-                          Complete & Log
-                        </Button>
-                      </Group>
+                      {canModifyStep && (
+                        <Group gap='xs'>
+                          <Button
+                            style={{ cursor: 'pointer' }}
+                            size='xs'
+                            variant='default'
+                            radius='xl'
+                            onClick={() => handleSkipStep(s.id)}
+                          >
+                            Skip
+                          </Button>
+                          <Button
+                            style={{ cursor: 'pointer' }}
+                            size='xs'
+                            radius='xl'
+                            leftSection={<Check size={14} />}
+                            onClick={() => openCompleteStepLog(s)}
+                          >
+                            Complete & Log
+                          </Button>
+                        </Group>
+                      )}
                     </div>
                   );
                 })}
@@ -817,7 +778,122 @@ export default function ClientDetailPage() {
         </div>
       </div>
 
-      {/* Modal 1: Buat Jadwal Rencana Kunjungan / Follow-up */}
+      {/* Modal 1: Edit Profil Nasabah */}
+      <Modal
+        opened={showEditClientModal}
+        onClose={() => setShowEditClientModal(false)}
+        title={
+          <span className='font-semibold text-slate-900'>
+            Edit Client Profile
+          </span>
+        }
+        size='lg'
+        centered
+      >
+        <form onSubmit={handleUpdateClient} className='space-y-3.5'>
+          <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
+            <div className='sm:col-span-2'>
+              <TextInput
+                label='Client / Company Name'
+                required
+                value={clientForm.name}
+                onChange={(e) =>
+                  setClientForm({ ...clientForm, name: e.currentTarget.value })
+                }
+              />
+            </div>
+            <Select
+              label='Segment'
+              required
+              value={clientForm.segment}
+              onChange={(val) =>
+                setClientForm({ ...clientForm, segment: val || 'WHOLESALE' })
+              }
+              data={[
+                { value: 'WHOLESALE', label: 'Wholesale' },
+                { value: 'RETAIL', label: 'Retail' },
+              ]}
+            />
+          </div>
+
+          <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+            <TextInput
+              label='Key Person / PIC'
+              value={clientForm.pic_name}
+              onChange={(e) =>
+                setClientForm({
+                  ...clientForm,
+                  pic_name: e.currentTarget.value,
+                })
+              }
+            />
+            <TextInput
+              label='Phone / WhatsApp'
+              value={clientForm.pic_phone}
+              onChange={(e) =>
+                setClientForm({
+                  ...clientForm,
+                  pic_phone: e.currentTarget.value,
+                })
+              }
+            />
+          </div>
+
+          <TextInput
+            label='Address / Area'
+            value={clientForm.address}
+            onChange={(e) =>
+              setClientForm({ ...clientForm, address: e.currentTarget.value })
+            }
+          />
+
+          {isPrivileged && (
+            <Select
+              label='Assigned RM'
+              searchable
+              value={clientForm.assigned_to}
+              onChange={(val) =>
+                setClientForm({ ...clientForm, assigned_to: val || user.id })
+              }
+              data={users.map((u) => ({
+                value: u.id,
+                label: `${u.full_name} (${u.role})`,
+              }))}
+            />
+          )}
+
+          <MultiSelect
+            label='Existing Product Holding'
+            data={PROD_OPTIONS}
+            value={clientForm.existing_products}
+            onChange={(val) =>
+              setClientForm({ ...clientForm, existing_products: val })
+            }
+            searchable
+            clearable
+          />
+
+          <Group justify='flex-end' mt='md'>
+            <Button
+              style={{ cursor: 'pointer' }}
+              variant='subtle'
+              color='gray'
+              onClick={() => setShowEditClientModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              style={{ cursor: 'pointer' }}
+              type='submit'
+              loading={submitting}
+            >
+              Save Changes
+            </Button>
+          </Group>
+        </form>
+      </Modal>
+
+      {/* Modal 2: Buat Jadwal Rencana Kunjungan / Follow-up */}
       <Modal
         opened={showStepModal}
         onClose={() => setShowStepModal(false)}
@@ -868,7 +944,7 @@ export default function ClientDetailPage() {
         </form>
       </Modal>
 
-      {/* Modal 2: Create / Edit Call Report */}
+      {/* Modal 3: Create / Edit Call Report (dengan Backdate Support) */}
       <Modal
         opened={showLogModal}
         onClose={() => setShowLogModal(false)}
@@ -885,7 +961,17 @@ export default function ClientDetailPage() {
         centered
       >
         <form onSubmit={handleSubmitActivity} className='space-y-4'>
-          <div className='grid grid-cols-2 gap-3'>
+          <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
+            <TextInput
+              label='Activity Date'
+              type='date'
+              max={today}
+              required
+              value={actForm.activity_date}
+              onChange={(e) =>
+                setActForm({ ...actForm, activity_date: e.currentTarget.value })
+              }
+            />
             <Select
               label='Activity Type'
               value={actForm.channel}
@@ -893,7 +979,7 @@ export default function ClientDetailPage() {
                 setActForm({ ...actForm, channel: val || 'KUNJUNGAN' })
               }
               data={[
-                { value: 'KUNJUNGAN', label: 'On-site Visit (Kunjungan)' },
+                { value: 'KUNJUNGAN', label: 'On-site Visit' },
                 { value: 'TELEPON', label: 'Phone Call' },
                 { value: 'WHATSAPP', label: 'WhatsApp' },
                 { value: 'CATATAN', label: 'Internal Note' },
@@ -906,10 +992,10 @@ export default function ClientDetailPage() {
                 setActForm({ ...actForm, outcome: val || 'BERMINAT' })
               }
               data={[
-                { value: 'CLOSING', label: 'Closing (Closing)' },
-                { value: 'BERMINAT', label: 'Hot Prospect (Berminat)' },
-                { value: 'FOLLOW_UP', label: 'In Progress (Follow-up)' },
-                { value: 'BELUM_BERMINAT', label: 'Drop' },
+                { value: 'CLOSING', label: 'Closed Won' },
+                { value: 'BERMINAT', label: 'Hot Prospect' },
+                { value: 'FOLLOW_UP', label: 'Follow-up' },
+                { value: 'BELUM_BERMINAT', label: 'Closed Lost / Drop' },
               ]}
             />
           </div>
@@ -996,7 +1082,6 @@ export default function ClientDetailPage() {
             }
           />
 
-          {/* Bagian Next Step baru hanya muncul saat Create / Complete, bukan saat Edit catatan lama */}
           {!editingActivityId && (
             <div className='border-t border-slate-200 pt-3 space-y-2'>
               <Text size='xs' fw={600}>
