@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/api';
-import { formatRupiah } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
 
 const NOA_METRICS = [
@@ -31,64 +30,78 @@ const NOA_METRICS = [
   { code: 'PAYROLL_UNIT', label: 'Akuisisi Payroll' },
 ];
 
-const ANNUAL_TARGETS_DUMMY = {
-  MBANKING_UNIT: 120,
-  KOPRA_UNIT: 24,
-  QRIS_UNIT: 60,
-  PAYROLL_UNIT: 12,
-};
+const REALIZATION_CHART_SERIES = [
+  {
+    label: 'GMM',
+    color: '#6366f1',
+    values: [12, 14, 13, 16, 18, 17, 20, 19, 22, 24, 23, 26],
+  },
+  {
+    label: 'LVM',
+    color: '#06b6d4',
+    values: [7, 8, 7, 9, 10, 12, 11, 13, 12, 14, 16, 15],
+  },
+  {
+    label: 'EDC',
+    color: '#22c55e',
+    values: [3, 5, 4, 6, 7, 8, 7, 9, 10, 11, 10, 12],
+  },
+  {
+    label: 'Emas',
+    color: '#f59e0b',
+    values: [4, 3, 6, 5, 7, 8, 9, 8, 10, 12, 13, 15],
+  },
+  {
+    label: 'Kopra',
+    color: '#ec4899',
+    values: [8, 9, 11, 10, 12, 14, 13, 16, 18, 17, 19, 21],
+  },
+];
 
-const ANNUAL_TARGET_GROUP = {
-  title: 'Product & Digital Acquisition (NOA)',
-  color: 'teal',
-  type: 'UNIT',
-  metrics: NOA_METRICS,
-};
-
-const ANNUAL_CHART_LABELS = {
-  MBANKING_UNIT: 'm-Banking',
-  KOPRA_UNIT: 'Kopra',
-  QRIS_UNIT: 'QRIS/EDC',
-  PAYROLL_UNIT: 'Payroll',
-};
-
-const ANNUAL_CHART_COLORS = {
-  indigo: '#6366f1',
-  cyan: '#06b6d4',
-  teal: '#14b8a6',
-};
+const MONTH_LABELS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
 
 const calcPct = (real, target) => {
   if (!target || target <= 0) return 0;
   return Math.min(100, Math.round((real / target) * 100));
 };
 
-function AnnualTargetChart({ group }) {
+function RealizationLineChart({ series }) {
   const width = 640;
-  const height = 280;
-  const margin = { top: 28, right: 16, bottom: 58, left: 44 };
+  const height = 320;
+  const margin = { top: 24, right: 16, bottom: 82, left: 44 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
   const chartBottom = margin.top + chartHeight;
-  const maxTarget = Math.max(
-    ...group.metrics.map((metric) => ANNUAL_TARGETS_DUMMY[metric.code]),
+  const maxValue = Math.max(
+    4,
+    Math.ceil(Math.max(...series.flatMap((item) => item.values)) / 4) * 4,
   );
-  const slotWidth = chartWidth / group.metrics.length;
-  const barWidth = Math.min(48, slotWidth * 0.55);
+  const xFor = (index) =>
+    margin.left + (chartWidth * index) / (MONTH_LABELS.length - 1);
+  const yFor = (value) => chartBottom - (value / maxValue) * chartHeight;
   const ticks = [0, 0.25, 0.5, 0.75, 1];
-
-  const formatValue = (value) => {
-    return String(value);
-  };
 
   return (
     <svg
       className='w-full'
       viewBox={`0 0 ${width} ${height}`}
       role='img'
-      aria-label={`Grafik target tahunan dummy ${group.title}`}
+      aria-label='Contoh tren realisasi bulanan untuk GMM, LVM, EDC, Emas, dan Kopra'
     >
-      <title>{`Target tahunan ${group.title}`}</title>
+      <title>Contoh tren realisasi bulanan per produk</title>
       {ticks.map((tick) => {
         const y = chartBottom - tick * chartHeight;
         return (
@@ -108,7 +121,7 @@ function AnnualTargetChart({ group }) {
               fill='#94a3b8'
               fontSize='10'
             >
-              {`${Math.round(tick * 100)}%`}
+              {Math.round(tick * maxValue)}
             </text>
           </g>
         );
@@ -120,42 +133,83 @@ function AnnualTargetChart({ group }) {
         y2={chartBottom}
         stroke='#94a3b8'
       />
-      {group.metrics.map((metric, index) => {
-        const target = ANNUAL_TARGETS_DUMMY[metric.code];
-        const barHeight = (target / maxTarget) * chartHeight;
-        const centerX = margin.left + slotWidth * (index + 0.5);
-        const barY = chartBottom - barHeight;
+      {series.map((item, seriesIndex) => {
+        const points = item.values
+          .map((value, index) => `${xFor(index)},${yFor(value)}`)
+          .join(' ');
         return (
-          <g key={metric.code}>
-            <title>{`${metric.label}: ${
-              group.type === 'NOMINAL' ? formatRupiah(target) : `${target} NOA`
-            }`}</title>
-            <rect
-              x={centerX - barWidth / 2}
-              y={barY}
-              width={barWidth}
-              height={barHeight}
-              rx='4'
-              fill={ANNUAL_CHART_COLORS[group.color]}
+          <g key={item.label}>
+            <polyline
+              points={points}
+              fill='none'
+              stroke={item.color}
+              strokeWidth='1.5'
+              strokeLinecap='round'
+              strokeLinejoin='round'
+            />
+            {item.values.map((value, index) => {
+              const x = xFor(index);
+              const y = yFor(value);
+              const labelOffset = seriesIndex % 2 === 0 ? -8 : 12;
+              const labelY = Math.min(
+                chartBottom - 2,
+                Math.max(margin.top + 8, y + labelOffset),
+              );
+
+              return (
+                <g key={`${item.label}-${MONTH_LABELS[index]}`}>
+                  <circle cx={x} cy={y} r='2.5' fill={item.color} />
+                  <text
+                    x={x}
+                    y={labelY}
+                    textAnchor='middle'
+                    fill='#334155'
+                    fontSize='8'
+                    fontWeight='600'
+                    paintOrder='stroke'
+                    stroke='white'
+                    strokeWidth='2'
+                  >
+                    {value}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        );
+      })}
+      {MONTH_LABELS.map((label, index) => (
+        <text
+          key={label}
+          x={xFor(index)}
+          y={chartBottom + 18}
+          textAnchor='middle'
+          fill='#64748b'
+          fontSize='10'
+        >
+          {label}
+        </text>
+      ))}
+      {series.map((item, index) => {
+        const legendWidth = chartWidth / series.length;
+        const legendX = margin.left + index * legendWidth;
+        return (
+          <g key={`${item.label}-legend`}>
+            <line
+              x1={legendX + 4}
+              x2={legendX + 20}
+              y1={height - 16}
+              y2={height - 16}
+              stroke={item.color}
+              strokeWidth='1.5'
             />
             <text
-              x={centerX}
-              y={Math.max(margin.top - 4, barY - 7)}
-              textAnchor='middle'
-              fill='#334155'
-              fontSize='10'
-              fontWeight='600'
-            >
-              {formatValue(target)}
-            </text>
-            <text
-              x={centerX}
-              y={chartBottom + 22}
-              textAnchor='middle'
+              x={legendX + 25}
+              y={height - 12}
               fill='#64748b'
               fontSize='10'
             >
-              {ANNUAL_CHART_LABELS[metric.code]}
+              {item.label}
             </text>
           </g>
         );
@@ -318,10 +372,10 @@ export default function DashboardPage() {
             <Group justify='space-between'>
               <div>
                 <Text fw={700} size='md'>
-                  Target Tahunan Area {selectedYear}
+                  Tren Realisasi Bulanan {selectedYear}
                 </Text>
                 <Text size='xs' c='dimmed'>
-                  Target akuisisi NOA dari Area. Data dummy sementara.
+                  Contoh tampilan grafik; data realisasi aktual menyusul.
                 </Text>
               </div>
               {/* <Badge variant='light' color='orange'>
@@ -330,9 +384,9 @@ export default function DashboardPage() {
             </Group>
             <div className='w-full border border-slate-200 rounded-lg p-4 space-y-4'>
               <Text fw={600} size='sm'>
-                {ANNUAL_TARGET_GROUP.title}
+                GMM · LVM · EDC · Emas · Kopra
               </Text>
-              <AnnualTargetChart group={ANNUAL_TARGET_GROUP} />
+              <RealizationLineChart series={REALIZATION_CHART_SERIES} />
             </div>
           </Paper>
 
