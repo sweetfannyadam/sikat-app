@@ -72,6 +72,7 @@ export default function LoginPage() {
           {error && <p className='text-sm text-red-600'>{error}</p>}
 
           <button
+            style={{ cursor: 'pointer' }}
             type='submit'
             disabled={loading}
             className='w-full py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer'

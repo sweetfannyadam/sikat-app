@@ -11,28 +11,113 @@ function getTodayWIB() {
   }).format(new Date());
 }
 
+async function getAssignedClientIds(userId) {
+  const clientIds = new Set();
+
+  // 1. Cek relasi multiple assignees jika tabelnya ada di Supabase
+  for (const tableName of [
+    'client_assignees',
+    'client_assignments',
+    'client_pics',
+  ]) {
+    try {
+      const { data, error } = await supabase
+        .from(tableName)
+        .select('client_id')
+        .eq('user_id', userId);
+
+      if (!error && Array.isArray(data)) {
+        data.forEach((row) => {
+          if (row.client_id) clientIds.add(row.client_id);
+        });
+      }
+    } catch {
+      // Abaikan jika nama tabel tidak ada
+    }
+  }
+
+  // 2. Cek juga kolom assigned_to langsung di tabel clients bila ada
+  try {
+    const { data, error } = await supabase
+      .from('clients')
+      .select('id')
+      .eq('assigned_to', userId);
+
+    if (!error && Array.isArray(data)) {
+      data.forEach((row) => {
+        if (row.id) clientIds.add(row.id);
+      });
+    }
+  } catch {
+    // Abaikan jika kolom assigned_to sudah tidak dipakai
+  }
+
+  return Array.from(clientIds);
+}
+
 export const getNextSteps = async (req, res) => {
   try {
     const isPrivileged = PRIVILEGED_ROLES.includes(req.user.role);
 
-    let query = supabase
+    const baseSelect = supabase
       .from('next_steps')
       .select('*, client:clients(id, name, segment), user:users(id, full_name)')
       .eq('status', 'OPEN')
       .order('due_date', { ascending: true });
 
-    if (!isPrivileged) {
-      query = query.eq('user_id', req.user.id);
-    }
+    let rows = [];
 
-    const { data, error } = await query;
-    if (error) throw error;
+    if (isPrivileged) {
+      const { data, error } = await baseSelect;
+      if (error) throw error;
+      rows = data || [];
+    } else {
+      const assignedClientIds = await getAssignedClientIds(req.user.id);
+
+      const queries = [
+        supabase
+          .from('next_steps')
+          .select(
+            '*, client:clients(id, name, segment), user:users(id, full_name)',
+          )
+          .eq('status', 'OPEN')
+          .eq('user_id', req.user.id)
+          .order('due_date', { ascending: true }),
+      ];
+
+      if (assignedClientIds.length > 0) {
+        queries.push(
+          supabase
+            .from('next_steps')
+            .select(
+              '*, client:clients(id, name, segment), user:users(id, full_name)',
+            )
+            .eq('status', 'OPEN')
+            .in('client_id', assignedClientIds)
+            .order('due_date', { ascending: true }),
+        );
+      }
+
+      const results = await Promise.all(queries);
+      const mergedMap = new Map();
+
+      for (const r of results) {
+        if (r.error) throw r.error;
+        for (const item of r.data || []) {
+          mergedMap.set(item.id, item);
+        }
+      }
+
+      rows = Array.from(mergedMap.values()).sort((a, b) =>
+        String(a.due_date).localeCompare(String(b.due_date)),
+      );
+    }
 
     const today = getTodayWIB();
     const grouped = {
-      OVERDUE: data.filter((s) => s.due_date < today),
-      TODAY: data.filter((s) => s.due_date === today),
-      UPCOMING: data.filter((s) => s.due_date > today),
+      OVERDUE: rows.filter((s) => s.due_date < today),
+      TODAY: rows.filter((s) => s.due_date === today),
+      UPCOMING: rows.filter((s) => s.due_date > today),
     };
 
     res.json({ data: grouped });
@@ -83,7 +168,16 @@ export const updateNextStep = async (req, res) => {
     }
 
     const isPrivileged = PRIVILEGED_ROLES.includes(req.user.role);
-    if (!isPrivileged && existing.user_id !== req.user.id) {
+    const assignedClientIds = isPrivileged
+      ? []
+      : await getAssignedClientIds(req.user.id);
+    const isAssignedToClient = assignedClientIds.includes(existing.client_id);
+
+    if (
+      !isPrivileged &&
+      existing.user_id !== req.user.id &&
+      !isAssignedToClient
+    ) {
       return res.status(403).json({
         error:
           'Anda tidak berhak mengubah status tindak lanjut milik pegawai lain.',
