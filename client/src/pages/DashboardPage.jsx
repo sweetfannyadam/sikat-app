@@ -15,7 +15,6 @@ import {
 } from '@mantine/core';
 import {
   AlertCircle,
-  TrendingUp,
   Users,
   ArrowRight,
   Settings,
@@ -25,53 +24,6 @@ import { apiFetch } from '../lib/api';
 import { formatRupiah } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
 
-const VOLUME_SECTIONS = [
-  {
-    segment: 'WHOLESALE',
-    title: 'Wholesale Funding',
-    color: 'indigo',
-    topline: [
-      {
-        code: 'DPK_WHOLESALE',
-        label: 'Total DPK Wholesale',
-        sub: 'CASA + Deposito Wholesale',
-      },
-      {
-        code: 'CASA_WHOLESALE',
-        label: 'Total CASA Wholesale',
-        sub: 'Giro + Tabungan Wholesale',
-      },
-    ],
-    breakdown: [
-      { code: 'GIRO_WHOLESALE', label: 'Giro Wholesale' },
-      { code: 'TABUNGAN_WHOLESALE', label: 'Tabungan Wholesale' },
-      { code: 'DEPOSITO_WHOLESALE', label: 'Deposito Wholesale' },
-    ],
-  },
-  {
-    segment: 'RETAIL',
-    title: 'Retail Funding',
-    color: 'cyan',
-    topline: [
-      {
-        code: 'DPK_RETAIL',
-        label: 'Total DPK Retail',
-        sub: 'CASA + Deposito Retail',
-      },
-      {
-        code: 'CASA_RETAIL',
-        label: 'Total CASA Retail',
-        sub: 'Giro + Tabungan Retail',
-      },
-    ],
-    breakdown: [
-      { code: 'GIRO_RETAIL', label: 'Giro Retail' },
-      { code: 'TABUNGAN_RETAIL', label: 'Tabungan Retail' },
-      { code: 'DEPOSITO_RETAIL', label: 'Deposito Retail' },
-    ],
-  },
-];
-
 const NOA_METRICS = [
   { code: 'MBANKING_UNIT', label: 'Akuisisi m-Banking' },
   { code: 'KOPRA_UNIT', label: 'Akuisisi Kopra' },
@@ -79,10 +31,138 @@ const NOA_METRICS = [
   { code: 'PAYROLL_UNIT', label: 'Akuisisi Payroll' },
 ];
 
+const ANNUAL_TARGETS_DUMMY = {
+  MBANKING_UNIT: 120,
+  KOPRA_UNIT: 24,
+  QRIS_UNIT: 60,
+  PAYROLL_UNIT: 12,
+};
+
+const ANNUAL_TARGET_GROUP = {
+  title: 'Product & Digital Acquisition (NOA)',
+  color: 'teal',
+  type: 'UNIT',
+  metrics: NOA_METRICS,
+};
+
+const ANNUAL_CHART_LABELS = {
+  MBANKING_UNIT: 'm-Banking',
+  KOPRA_UNIT: 'Kopra',
+  QRIS_UNIT: 'QRIS/EDC',
+  PAYROLL_UNIT: 'Payroll',
+};
+
+const ANNUAL_CHART_COLORS = {
+  indigo: '#6366f1',
+  cyan: '#06b6d4',
+  teal: '#14b8a6',
+};
+
 const calcPct = (real, target) => {
   if (!target || target <= 0) return 0;
   return Math.min(100, Math.round((real / target) * 100));
 };
+
+function AnnualTargetChart({ group }) {
+  const width = 640;
+  const height = 280;
+  const margin = { top: 28, right: 16, bottom: 58, left: 44 };
+  const chartWidth = width - margin.left - margin.right;
+  const chartHeight = height - margin.top - margin.bottom;
+  const chartBottom = margin.top + chartHeight;
+  const maxTarget = Math.max(
+    ...group.metrics.map((metric) => ANNUAL_TARGETS_DUMMY[metric.code]),
+  );
+  const slotWidth = chartWidth / group.metrics.length;
+  const barWidth = Math.min(48, slotWidth * 0.55);
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+
+  const formatValue = (value) => {
+    return String(value);
+  };
+
+  return (
+    <svg
+      className='w-full'
+      viewBox={`0 0 ${width} ${height}`}
+      role='img'
+      aria-label={`Grafik target tahunan dummy ${group.title}`}
+    >
+      <title>{`Target tahunan ${group.title}`}</title>
+      {ticks.map((tick) => {
+        const y = chartBottom - tick * chartHeight;
+        return (
+          <g key={tick}>
+            <line
+              x1={margin.left}
+              x2={width - margin.right}
+              y1={y}
+              y2={y}
+              stroke='#e2e8f0'
+              strokeDasharray={tick === 0 ? undefined : '3 4'}
+            />
+            <text
+              x={margin.left - 8}
+              y={y + 4}
+              textAnchor='end'
+              fill='#94a3b8'
+              fontSize='10'
+            >
+              {`${Math.round(tick * 100)}%`}
+            </text>
+          </g>
+        );
+      })}
+      <line
+        x1={margin.left}
+        x2={margin.left}
+        y1={margin.top}
+        y2={chartBottom}
+        stroke='#94a3b8'
+      />
+      {group.metrics.map((metric, index) => {
+        const target = ANNUAL_TARGETS_DUMMY[metric.code];
+        const barHeight = (target / maxTarget) * chartHeight;
+        const centerX = margin.left + slotWidth * (index + 0.5);
+        const barY = chartBottom - barHeight;
+        return (
+          <g key={metric.code}>
+            <title>{`${metric.label}: ${
+              group.type === 'NOMINAL' ? formatRupiah(target) : `${target} NOA`
+            }`}</title>
+            <rect
+              x={centerX - barWidth / 2}
+              y={barY}
+              width={barWidth}
+              height={barHeight}
+              rx='4'
+              fill={ANNUAL_CHART_COLORS[group.color]}
+            />
+            <text
+              x={centerX}
+              y={Math.max(margin.top - 4, barY - 7)}
+              textAnchor='middle'
+              fill='#334155'
+              fontSize='10'
+              fontWeight='600'
+            >
+              {formatValue(target)}
+            </text>
+            <text
+              x={centerX}
+              y={chartBottom + 22}
+              textAnchor='middle'
+              fill='#64748b'
+              fontSize='10'
+            >
+              {ANNUAL_CHART_LABELS[metric.code]}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -123,6 +203,7 @@ export default function DashboardPage() {
   const realized = summary?.realized || {};
   const targets = summary?.targets || {};
   const hasAnyTarget = Object.values(targets).some((v) => Number(v) > 0);
+  const selectedYear = month.slice(0, 4);
 
   return (
     <div className='space-y-6'>
@@ -138,7 +219,7 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <Group gap='sm'>
+        {/* <Group gap='sm'>
           {isManager && (
             <Select
               size='xs'
@@ -160,8 +241,15 @@ export default function DashboardPage() {
             value={month}
             onChange={(e) => setMonth(e.currentTarget.value || defaultMonth)}
           />
-        </Group>
+        </Group> */}
       </div>
+      <TextInput
+        size='xs'
+        type='month'
+        value={month}
+        onChange={(e) => setMonth(e.currentTarget.value || defaultMonth)}
+        className='w-fit'
+      />
 
       {loading ? (
         <div className='py-16 flex justify-center'>
@@ -197,7 +285,7 @@ export default function DashboardPage() {
             </Alert>
           )}
 
-          {/* Info jika Kacab belum mengisi target bulan ini */}
+          {/* Info jika Kacab belum mengisi target bulan ini
           {!hasAnyTarget && user?.role === 'KACAB' && (
             <Paper
               withBorder
@@ -210,7 +298,7 @@ export default function DashboardPage() {
                   Target cabang periode {month} belum diatur
                 </Text>
                 <Text size='xs' c='indigo.7'>
-                  Atur target bulanan DPK, CASA, dan NOA agar persentase
+                  Atur target bulana NOA agar persentase
                   pencapaian tampil akurat.
                 </Text>
               </div>
@@ -224,109 +312,29 @@ export default function DashboardPage() {
                 Atur Target Sekarang
               </Button>
             </Paper>
-          )}
+          )} */}
 
-          {/* Volume Funding: Wholesale & Retail */}
-          <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
-            {VOLUME_SECTIONS.map((sec) => (
-              <Paper
-                key={sec.segment}
-                withBorder
-                p='lg'
-                radius='md'
-                className='bg-white space-y-5'
-              >
-                <Group justify='space-between'>
-                  <Group gap='xs'>
-                    <TrendingUp size={18} className='text-indigo-600' />
-                    <Text fw={700} size='md'>
-                      {sec.title}
-                    </Text>
-                  </Group>
-                  <Badge variant='light' color={sec.color}>
-                    {sec.segment}
-                  </Badge>
-                </Group>
-
-                {/* Kartu Utama DPK & CASA */}
-                <div className='space-y-3'>
-                  {sec.topline.map((m) => {
-                    const real = realized[m.code] || 0;
-                    const tgt = targets[m.code] || 0;
-                    const pct = calcPct(real, tgt);
-                    return (
-                      <div
-                        key={m.code}
-                        className='bg-slate-50 border border-slate-200/70 rounded-lg p-3.5 space-y-2'
-                      >
-                        <div className='flex items-baseline justify-between gap-2'>
-                          <div>
-                            <Text size='xs' fw={600} c='dimmed'>
-                              {m.label}
-                            </Text>
-                            <p className='text-lg font-bold text-slate-900'>
-                              {formatRupiah(real)}
-                            </p>
-                          </div>
-                          <div className='text-right'>
-                            <Badge
-                              size='sm'
-                              variant='light'
-                              color={pct >= 100 ? 'teal' : sec.color}
-                            >
-                              {tgt > 0 ? `${pct}%` : 'No Target'}
-                            </Badge>
-                            <Text size='xs' c='dimmed' mt={2}>
-                              Target: {tgt > 0 ? formatRupiah(tgt) : '-'}
-                            </Text>
-                          </div>
-                        </div>
-                        <Progress
-                          value={pct}
-                          color={pct >= 100 ? 'teal' : sec.color}
-                          size='md'
-                          radius='xl'
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Breakdown Komponen Giro, Tabungan, Deposito */}
-                <div className='border-t border-slate-100 pt-3 space-y-3'>
-                  <Text size='xs' fw={700} c='dimmed' tt='uppercase'>
-                    Product Breakdown
-                  </Text>
-                  {sec.breakdown.map((b) => {
-                    const real = realized[b.code] || 0;
-                    const tgt = targets[b.code] || 0;
-                    const pct = calcPct(real, tgt);
-                    return (
-                      <div key={b.code} className='space-y-1'>
-                        <div className='flex justify-between text-xs'>
-                          <span className='font-medium text-slate-700'>
-                            {b.label}
-                          </span>
-                          <span className='text-slate-600'>
-                            <b className='text-slate-900'>
-                              {formatRupiah(real)}
-                            </b>
-                            {tgt > 0 ? ` / ${formatRupiah(tgt)} (${pct}%)` : ''}
-                          </span>
-                        </div>
-                        <Progress
-                          value={pct}
-                          color={sec.color}
-                          size='sm'
-                          radius='xl'
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </Paper>
-            ))}
-          </div>
+          <Paper withBorder p='lg' radius='md' className='bg-white space-y-4'>
+            <Group justify='space-between'>
+              <div>
+                <Text fw={700} size='md'>
+                  Target Tahunan Area {selectedYear}
+                </Text>
+                <Text size='xs' c='dimmed'>
+                  Target akuisisi NOA dari Area. Data dummy sementara.
+                </Text>
+              </div>
+              {/* <Badge variant='light' color='orange'>
+                Dummy
+              </Badge> */}
+            </Group>
+            <div className='w-full border border-slate-200 rounded-lg p-4 space-y-4'>
+              <Text fw={600} size='sm'>
+                {ANNUAL_TARGET_GROUP.title}
+              </Text>
+              <AnnualTargetChart group={ANNUAL_TARGET_GROUP} />
+            </div>
+          </Paper>
 
           {/* Akuisisi Produk & Channel (NOA) */}
           <Paper withBorder p='lg' radius='md' className='bg-white space-y-4'>
