@@ -92,11 +92,11 @@ function RealizationLineChart({ series, mode, daysCount }) {
   const labels =
     mode === 'daily'
       ? Array.from({ length: daysCount }, (_, index) => String(index + 1))
-      : MONTH_LABELS;
+      : MONTH_LABELS.slice(0, daysCount);
   const valuesFor = (item) =>
     mode === 'daily'
       ? item.dailyValues.slice(0, daysCount)
-      : item.monthlyValues;
+      : item.monthlyValues.slice(0, daysCount);
   const horizontalPadding = 12;
   const maxValue = Math.max(
     4,
@@ -122,13 +122,12 @@ function RealizationLineChart({ series, mode, daysCount }) {
       className='block w-full max-w-full'
       viewBox={`0 0 ${width} ${height}`}
       role='img'
-      aria-label={`Contoh tren realisasi ${
+      aria-label={`Tren realisasi ${
         mode === 'daily' ? 'harian' : 'bulanan'
       } untuk GMM, LVM, EDC, Emas, dan Kopra`}
     >
       <title>
-        Contoh tren realisasi {mode === 'daily' ? 'harian' : 'bulanan'} per
-        produk
+        Tren realisasi {mode === 'daily' ? 'harian' : 'bulanan'} per produk
       </title>
       <defs>
         <filter
@@ -287,16 +286,16 @@ function RealizationLineChart({ series, mode, daysCount }) {
         const legendX = margin.left + index * legendWidth;
         return (
           <g key={`${item.label}-legend`}>
-            <line
-              x1={legendX + 4}
-              x2={legendX + 20}
-              y1={height - 16}
-              y2={height - 16}
-              stroke={item.color}
-              strokeWidth='1.5'
+            <rect
+              x={legendX + 4}
+              y={height - 20}
+              width='8'
+              height='8'
+              rx='2'
+              fill={item.color}
             />
             <text
-              x={legendX + 25}
+              x={legendX + 17}
               y={height - 12}
               fill='#64748b'
               fontSize='10'
@@ -359,21 +358,43 @@ export default function DashboardPage() {
     Number(selectedYear) === now.getFullYear() &&
     selectedMonthNumber === now.getMonth() + 1;
   const daysWithData = isCurrentMonth ? now.getDate() : daysInSelectedMonth;
+  const monthsWithData = now.getMonth() + 1;
+  const daysInCurrentMonth = new Date(
+    now.getFullYear(),
+    monthsWithData,
+    0,
+  ).getDate();
+  const yearToDateSummarySeries = REALIZATION_CHART_SERIES.map((item) => ({
+    ...item,
+    monthlyValues: [
+      ...item.monthlyValues.slice(0, now.getMonth()),
+      Math.round(
+        item.monthlyValues[now.getMonth()] *
+          (now.getDate() / daysInCurrentMonth),
+      ),
+    ],
+  }));
+  const displayedSeries =
+    chartMode === 'monthly'
+      ? yearToDateSummarySeries
+      : REALIZATION_CHART_SERIES;
+  const displayedSummarySeries =
+    chartMode === 'monthly' ? yearToDateSummarySeries : REALIZATION_CHART_SERIES;
+  const displayedPeriods =
+    chartMode === 'monthly' ? monthsWithData : daysWithData;
 
   return (
     <div className='space-y-6'>
       {/* Header & Filter Periode */}
-      <div className='flex flex-wrap items-center justify-between gap-4'>
+      <div className='space-y-3'>
         <div>
           <h1 className='text-xl font-bold text-slate-900 tracking-tight'>
-            Funding Performance Dashboard
+            Acquisition Performance Dashboard
           </h1>
           <p className='text-sm text-slate-500'>
-            Realisasi otomatis teragregasi dari Call Report (Giro + Tabungan =
-            CASA, CASA + Deposito = DPK).
+            Realisasi otomatis teragregasi dari Call Report
           </p>
         </div>
-
         <Group gap='xs' className='min-w-0 max-w-full flex-wrap'>
           <SegmentedControl
             size='xs'
@@ -384,13 +405,17 @@ export default function DashboardPage() {
             value={chartMode}
             onChange={setChartMode}
           />
-          <TextInput
-            size='xs'
-            type='month'
-            value={month}
-            onChange={(e) => setMonth(e.currentTarget.value || defaultMonth)}
-            className='w-fit max-w-full'
-          />
+          {chartMode === 'daily' && (
+            <TextInput
+              size='xs'
+              type='month'
+              value={month}
+              onChange={(e) =>
+                setMonth(e.currentTarget.value || defaultMonth)
+              }
+              className='w-fit max-w-full'
+            />
+          )}
         </Group>
       </div>
 
@@ -463,14 +488,14 @@ export default function DashboardPage() {
                 Realisasi Produk
               </Text>
               <Text size='xs' c='dimmed'>
-                Contoh total {isCurrentMonth ? 'MTD' : 'bulan penuh'}{' '}
-                {MONTH_LABELS[selectedMonthIndex]} {selectedYear}; data aktual
-                menyusul.
+                {chartMode === 'monthly'
+                  ? `Total realisasi YTD Januari–${MONTH_LABELS[monthsWithData - 1]} ${now.getFullYear()} (MTD)`
+                  : `Total realisasi ${isCurrentMonth ? `MTD sampai tanggal ${daysWithData}` : 'bulan penuh'} ${MONTH_LABELS[selectedMonthIndex]} ${selectedYear}.`}
               </Text>
             </div>
 
             <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }} spacing='md'>
-              {REALIZATION_CHART_SERIES.map((item) => (
+              {displayedSummarySeries.map((item) => (
                 <div
                   key={item.label}
                   className='border border-slate-200 rounded-lg p-3.5 space-y-2'
@@ -479,9 +504,13 @@ export default function DashboardPage() {
                     {item.label}
                   </Text>
                   <p className='text-2xl font-bold text-slate-900'>
-                    {item.dailyValues
-                      .slice(0, daysWithData)
-                      .reduce((total, value) => total + value, 0)}
+                    {chartMode === 'monthly'
+                      ? item.monthlyValues
+                          .slice(0, displayedPeriods)
+                          .reduce((total, value) => total + value, 0)
+                      : item.dailyValues
+                          .slice(0, displayedPeriods)
+                          .reduce((total, value) => total + value, 0)}
                   </p>
                 </div>
               ))}
@@ -494,10 +523,12 @@ export default function DashboardPage() {
                 <Text fw={700} size='md'>
                   {chartMode === 'daily'
                     ? `Tren Realisasi Harian ${MONTH_LABELS[selectedMonthIndex]} ${selectedYear}`
-                    : `Tren Realisasi Bulanan ${selectedYear}`}
+                    : `Tren Realisasi Bulanan ${now.getFullYear()}`}
                 </Text>
                 <Text size='xs' c='dimmed'>
-                  Contoh tampilan grafik; data realisasi aktual menyusul.
+                  {chartMode === 'daily'
+                    ? `Rincian realisasi harian ${MONTH_LABELS[selectedMonthIndex]} ${selectedYear}.`
+                    : `Realisasi bulanan Januari–${MONTH_LABELS[monthsWithData - 1]}(MTD)`}
                 </Text>
               </div>
               {/* <Badge variant='light' color='orange'>
@@ -506,11 +537,9 @@ export default function DashboardPage() {
             </Group>
             <div className='min-w-0 w-full max-w-full overflow-hidden border border-slate-200 rounded-lg p-4 space-y-4'>
               <RealizationLineChart
-                series={REALIZATION_CHART_SERIES}
+                series={displayedSeries}
                 mode={chartMode}
-                daysCount={
-                  chartMode === 'daily' ? daysWithData : MONTH_LABELS.length
-                }
+                daysCount={displayedPeriods}
               />
             </div>
           </Paper>
