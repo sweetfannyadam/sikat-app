@@ -214,113 +214,115 @@ export default function ClientsPage() {
 
       {/* Tabel Mantine Bersih */}
       <Paper withBorder radius='md' className='bg-white overflow-hidden'>
-        <Table verticalSpacing='sm' horizontalSpacing='md' highlightOnHover>
-          <Table.Thead className='bg-slate-50/80 text-xs uppercase text-slate-500'>
-            <Table.Tr>
-              <Table.Th>Nasabah</Table.Th>
-              <Table.Th>Segmen</Table.Th>
-              <Table.Th>Kontak PIC</Table.Th>
-              <Table.Th>PIC Cabang (RM)</Table.Th>
-              <Table.Th>Kontak Terakhir</Table.Th>
-              <Table.Th>Status Tenggat</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {loading ? (
+        <Table.ScrollContainer minWidth={600}>
+          <Table verticalSpacing='sm' horizontalSpacing='md' highlightOnHover>
+            <Table.Thead className='bg-slate-50/80 text-xs uppercase text-slate-500'>
               <Table.Tr>
-                <Table.Td colSpan={6} className='py-10 text-center'>
-                  <Loader size='sm' />
-                </Table.Td>
+                <Table.Th>Nasabah</Table.Th>
+                <Table.Th>Segmen</Table.Th>
+                <Table.Th>Kontak PIC</Table.Th>
+                <Table.Th>PIC Cabang (RM)</Table.Th>
+                <Table.Th>Kontak Terakhir</Table.Th>
+                <Table.Th>Status Tenggat</Table.Th>
               </Table.Tr>
-            ) : clients.length === 0 ? (
-              <Table.Tr>
-                <Table.Td
-                  colSpan={6}
-                  className='py-10 text-center text-slate-400 text-sm'
-                >
-                  Belum ada data nasabah yang sesuai filter.
-                </Table.Td>
-              </Table.Tr>
-            ) : (
-              clients.map((c) => (
-                <Table.Tr
-                  key={c.id}
-                  className='client-table-row'
-                  onClick={() => navigate(`/nasabah/${c.id}`)}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === 'Enter' &&
-                      event.target === event.currentTarget
-                    ) {
-                      navigate(`/nasabah/${c.id}`);
-                    }
-                  }}
-                  tabIndex={0}
-                  aria-label={`Buka detail nasabah ${c.name}`}
-                >
-                  <Table.Td>
-                    <Group gap='sm' wrap='nowrap'>
-                      <Avatar
-                        color='indigo'
-                        radius='md'
-                        name={c.name}
-                        size='sm'
-                      />
-                      <div>
-                        <Link
-                          to={`/nasabah/${c.id}`}
-                          onClick={(event) => event.stopPropagation()}
-                          className='client-table-name font-semibold text-sm text-slate-900 transition-colors'
-                        >
-                          {c.name}
-                        </Link>
-                        {c.address && (
-                          <Text size='xs' c='dimmed' lineClamp={1}>
-                            {c.address}
-                          </Text>
-                        )}
-                      </div>
-                    </Group>
+            </Table.Thead>
+            <Table.Tbody>
+              {loading ? (
+                <Table.Tr>
+                  <Table.Td colSpan={6} className='py-10 text-center'>
+                    <Loader size='sm' />
                   </Table.Td>
-                  <Table.Td>
-                    <Badge
-                      variant='dot'
-                      color={c.segment === 'WHOLESALE' ? 'indigo' : 'cyan'}
-                      size='sm'
-                    >
-                      {c.segment}
-                    </Badge>
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size='sm' fw={500}>
-                      {c.pic_name || '-'}
-                    </Text>
-                    {c.pic_phone && (
-                      <Text size='xs' c='dimmed'>
-                        {c.pic_phone}
-                      </Text>
-                    )}
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size='sm' c='dimmed'>
-                      {c.assigned_users?.length
-                        ? c.assigned_users
-                            .map((assignedUser) => assignedUser.full_name)
-                            .join(', ')
-                        : c.pic_user?.full_name || '-'}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size='sm' c='dimmed'>
-                      {formatDate(c.last_contact_date)}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td>{renderStatusBadge(c.deadline_status)}</Table.Td>
                 </Table.Tr>
-              ))
-            )}
-          </Table.Tbody>
-        </Table>
+              ) : clients.length === 0 ? (
+                <Table.Tr>
+                  <Table.Td
+                    colSpan={6}
+                    className='py-10 text-center text-slate-400 text-sm'
+                  >
+                    Belum ada data nasabah yang sesuai filter.
+                  </Table.Td>
+                </Table.Tr>
+              ) : (
+                clients.map((c) => (
+                  <Table.Tr
+                    key={c.id}
+                    className='client-table-row'
+                    onClick={() => navigate(`/nasabah/${c.id}`)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === 'Enter' &&
+                        event.target === event.currentTarget
+                      ) {
+                        navigate(`/nasabah/${c.id}`);
+                      }
+                    }}
+                    tabIndex={0}
+                    aria-label={`Buka detail nasabah ${c.name}`}
+                  >
+                    <Table.Td>
+                      <Group gap='sm' wrap='nowrap'>
+                        <Avatar
+                          color='indigo'
+                          radius='md'
+                          name={c.name}
+                          size='sm'
+                        />
+                        <div>
+                          <Link
+                            to={`/nasabah/${c.id}`}
+                            onClick={(event) => event.stopPropagation()}
+                            className='client-table-name font-semibold text-sm text-slate-900 transition-colors'
+                          >
+                            {c.name}
+                          </Link>
+                          {c.address && (
+                            <Text size='xs' c='dimmed' lineClamp={1}>
+                              {c.address}
+                            </Text>
+                          )}
+                        </div>
+                      </Group>
+                    </Table.Td>
+                    <Table.Td>
+                      <Badge
+                        variant='dot'
+                        color={c.segment === 'WHOLESALE' ? 'indigo' : 'cyan'}
+                        size='sm'
+                      >
+                        {c.segment}
+                      </Badge>
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size='sm' fw={500}>
+                        {c.pic_name || '-'}
+                      </Text>
+                      {c.pic_phone && (
+                        <Text size='xs' c='dimmed'>
+                          {c.pic_phone}
+                        </Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size='sm' c='dimmed'>
+                        {c.assigned_users?.length
+                          ? c.assigned_users
+                              .map((assignedUser) => assignedUser.full_name)
+                              .join(', ')
+                          : c.pic_user?.full_name || '-'}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size='sm' c='dimmed'>
+                        {formatDate(c.last_contact_date)}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>{renderStatusBadge(c.deadline_status)}</Table.Td>
+                  </Table.Tr>
+                ))
+              )}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
       </Paper>
 
       {/* Modal Tambah Nasabah (Tidak hilang lagi saat pindah tab) */}

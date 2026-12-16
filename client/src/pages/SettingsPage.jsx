@@ -204,101 +204,106 @@ export default function SettingsPage() {
       </div>
 
       <Paper withBorder radius='md' className='bg-white overflow-hidden'>
-        <Table verticalSpacing='sm' horizontalSpacing='md' highlightOnHover>
-          <Table.Thead className='bg-slate-50/80 text-xs uppercase text-slate-500'>
-            <Table.Tr>
-              <Table.Th>Nama Pegawai</Table.Th>
-              <Table.Th>Email Login</Table.Th>
-              <Table.Th>Role / Jabatan</Table.Th>
-              <Table.Th>Status Akun</Table.Th>
-              {isBm && <Table.Th className='text-right'>Aksi</Table.Th>}
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {loading ? (
+        <Table.ScrollContainer minWidth={600}>
+          <Table verticalSpacing='sm' horizontalSpacing='md' highlightOnHover>
+            <Table.Thead className='bg-slate-50/80 text-xs uppercase text-slate-500'>
               <Table.Tr>
-                <Table.Td colSpan={isBm ? 5 : 4} className='py-10 text-center'>
-                  <Loader size='sm' />
-                </Table.Td>
+                <Table.Th>Nama Pegawai</Table.Th>
+                <Table.Th>Email Login</Table.Th>
+                <Table.Th>Role / Jabatan</Table.Th>
+                <Table.Th>Status Akun</Table.Th>
+                {isBm && <Table.Th className='text-right'>Aksi</Table.Th>}
               </Table.Tr>
-            ) : (
-              users.map((u) => {
-                const color = ROLE_COLOR[u.role] || 'gray';
-                const isSelf = u.id === user?.id;
-                return (
-                  <Table.Tr
-                    key={u.id}
-                    className={!u.is_active ? 'opacity-60' : ''}
+            </Table.Thead>
+            <Table.Tbody>
+              {loading ? (
+                <Table.Tr>
+                  <Table.Td
+                    colSpan={isBm ? 5 : 4}
+                    className='py-10 text-center'
                   >
-                    <Table.Td>
-                      <Group gap='sm' wrap='nowrap'>
-                        <Avatar
-                          color='indigo'
-                          radius='xl'
-                          size='sm'
-                          name={u.full_name}
-                        />
-                        <div>
-                          <Text size='sm' fw={600}>
-                            {u.full_name}{' '}
-                            {isSelf && (
-                              <span className='text-xs font-normal text-indigo-600'>
-                                (Anda)
-                              </span>
-                            )}
-                          </Text>
-                        </div>
-                      </Group>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size='sm' c='dimmed'>
-                        {u.email}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Badge variant='light' color={color} radius='sm'>
-                        {u.role}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td>
-                      {isBm ? (
-                        <Switch
-                          size='xs'
-                          color='teal'
-                          checked={u.is_active}
-                          disabled={isSelf}
-                          onChange={() => handleToggleActive(u)}
-                          label={u.is_active ? 'Active' : 'Inactive'}
-                        />
-                      ) : (
-                        <Badge
-                          variant='dot'
-                          color={u.is_active ? 'teal' : 'gray'}
-                        >
-                          {u.is_active ? 'Active' : 'Inactive'}
-                        </Badge>
-                      )}
-                    </Table.Td>
-                    {isBm && (
-                      <Table.Td className='text-right'>
-                        <Tooltip label='Edit Profil / Reset Password'>
-                          <ActionIcon
-                            style={{ cursor: 'pointer' }}
-                            variant='subtle'
-                            color='gray'
-                            onClick={() => openEditModal(u)}
-                          >
-                            <Pencil size={15} />
-                          </ActionIcon>
-                        </Tooltip>
+                    <Loader size='sm' />
+                  </Table.Td>
+                </Table.Tr>
+              ) : (
+                users.map((u) => {
+                  const color = ROLE_COLOR[u.role] || 'gray';
+                  const isSelf = u.id === user?.id;
+                  return (
+                    <Table.Tr
+                      key={u.id}
+                      className={!u.is_active ? 'opacity-60' : ''}
+                    >
+                      <Table.Td>
+                        <Group gap='sm' wrap='nowrap'>
+                          <Avatar
+                            color='indigo'
+                            radius='xl'
+                            size='sm'
+                            name={u.full_name}
+                          />
+                          <div>
+                            <Text size='sm' fw={600}>
+                              {u.full_name}{' '}
+                              {isSelf && (
+                                <span className='text-xs font-normal text-indigo-600'>
+                                  (Anda)
+                                </span>
+                              )}
+                            </Text>
+                          </div>
+                        </Group>
                       </Table.Td>
-                    )}
-                  </Table.Tr>
-                );
-              })
-            )}
-          </Table.Tbody>
-        </Table>
+                      <Table.Td>
+                        <Text size='sm' c='dimmed'>
+                          {u.email}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge variant='light' color={color} radius='sm'>
+                          {u.role}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>
+                        {isBm ? (
+                          <Switch
+                            size='xs'
+                            color='teal'
+                            checked={u.is_active}
+                            disabled={isSelf}
+                            onChange={() => handleToggleActive(u)}
+                            label={u.is_active ? 'Active' : 'Inactive'}
+                          />
+                        ) : (
+                          <Badge
+                            variant='dot'
+                            color={u.is_active ? 'teal' : 'gray'}
+                          >
+                            {u.is_active ? 'Active' : 'Inactive'}
+                          </Badge>
+                        )}
+                      </Table.Td>
+                      {isBm && (
+                        <Table.Td className='text-right'>
+                          <Tooltip label='Edit Profil / Reset Password'>
+                            <ActionIcon
+                              style={{ cursor: 'pointer' }}
+                              variant='subtle'
+                              color='gray'
+                              onClick={() => openEditModal(u)}
+                            >
+                              <Pencil size={15} />
+                            </ActionIcon>
+                          </Tooltip>
+                        </Table.Td>
+                      )}
+                    </Table.Tr>
+                  );
+                })
+              )}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
       </Paper>
 
       <Modal
