@@ -56,7 +56,9 @@ const isClientAssignedToUser = (client, userId) => {
 
 export const getClients = async (req, res) => {
   try {
-    const { search, segment } = req.query;
+    const { search, segment, picId } = req.query;
+    const isPrivileged = PRIVILEGED_ROLES.includes(req.user.role);
+
     let query = supabase
       .from('clients')
       .select(
@@ -83,9 +85,17 @@ export const getClients = async (req, res) => {
     const { data, error } = await query;
     if (error) throw error;
 
+    // Filter berdasarkan PIC Cabang (khusus privileged role bisa pilih picId mana saja)
+    let filteredData = data || [];
+    if (isPrivileged && picId) {
+      filteredData = filteredData.filter((c) =>
+        isClientAssignedToUser(c, picId),
+      );
+    }
+
     const today = getTodayWIB();
 
-    const formatted = data.map((c) => {
+    const formatted = filteredData.map((c) => {
       const openSteps = (c.next_steps || []).filter((s) => s.status === 'OPEN');
       const hasOverdue = openSteps.some((s) => s.due_date < today);
       const hasToday = openSteps.some((s) => s.due_date === today);
